@@ -120,6 +120,15 @@ export default async function ConselhoClasseTurmaPage({
   }
 
   const { turmaId } = await params
+
+  // Só a Direção/TI ou quem leciona na turma (antes, qualquer professor logado via a turma pelo endereço)
+  if (!session.user.isSuperuser && !session.user.isDirecao) {
+    const leciona = session.user.isPortalUser ? 0 : await prisma.disciplina.count({
+      where: { turmaId, usuariosPermitidos: { some: { id: session.user.id } } }
+    })
+    if (!leciona) redirect("/dashboard/conselho-classe")
+  }
+
   const data = await getDadosConselho(turmaId)
 
   if (!data) {

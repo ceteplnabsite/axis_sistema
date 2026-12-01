@@ -201,7 +201,7 @@ export default function ConselhoClasseClient({
   const recAtual = (i: ItemConselho) => (i.key in recs ? recs[i.key] : i.notaRecuperacao)
   const pendente = (i: ItemConselho) => i.unidadesFaltando.length > 0
   const statusFinal = (i: ItemConselho) => {
-    if (pendente(i)) return i.status
+    if (pendente(i) || i.status === 'APROVADO') return i.status // aprovado pelas unidades não recebe decisão (só aparece por alerta)
     if (aprovadoNaRecuperacao(recAtual(i))) return 'APROVADO_RECUPERACAO'
     if (decisoes[i.key]) return decisoes[i.key]
     if (i.status === 'APROVADO_RECUPERACAO') return 'RECUPERACAO' // recuperação corrigida para baixo de 5
@@ -211,7 +211,7 @@ export default function ConselhoClasseClient({
     pendente(i) ? 'aguardando' : RESOLVIDOS.includes(statusFinal(i)) ? 'resolvido' : 'decidir'
 
   const alteracoes = useMemo(() => itens
-    .filter(i => i.notaId && !pendente(i))
+    .filter(i => i.notaId && !pendente(i) && i.status !== 'APROVADO')
     .map(i => ({ item: i, novoStatus: statusFinal(i), novaNotaRec: recAtual(i) }))
     .filter(a => a.novoStatus !== a.item.status || a.novaNotaRec !== a.item.notaRecuperacao),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -868,7 +868,7 @@ export default function ConselhoClasseClient({
                               defaultValue={rec === null || rec === undefined ? '' : rec === -1 ? 'NR' : String(rec)}
                               onBlur={e => mudarRec(i, e.target.value)}
                               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                              disabled={bloqueado || cat === 'aguardando'}
+                              disabled={bloqueado || cat === 'aguardando' || i.status === 'APROVADO'}
                               placeholder="—"
                               inputMode="decimal"
                               aria-label={`Recuperação de ${i.estudanteNome} em ${i.disciplinaNome}`}

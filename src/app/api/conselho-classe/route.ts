@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
     type NotaComTurma = NonNullable<Awaited<ReturnType<typeof buscarNota>>>
     const validadas: { notaOriginal: NotaComTurma; status: StatusNota; rec: number | null; alvo: string }[] = []
     for (const d of decisoes) {
+      if (!d || typeof d.notaId !== 'string') throw new ErroValidacao(400, 'Dados inválidos')
       const notaOriginal = await buscarNota(d.notaId)
       if (!notaOriginal) throw new ErroValidacao(404, `Nota ${d.notaId} não encontrada`)
 
@@ -76,9 +77,14 @@ export async function POST(request: NextRequest) {
         throw new ErroValidacao(400, `Decisão inválida: ${d.novoStatus}`)
       }
 
+      // Aprovado pelas unidades não passa pelo Conselho (nem recebe recuperação)
+      if (notaOriginal.status === 'APROVADO') {
+        throw new ErroValidacao(409, `${alvo}: já está aprovado(a) pelas unidades e não recebe decisão do Conselho. Atualize a página.`)
+      }
+
       const rec = d.novaNotaRec !== undefined ? d.novaNotaRec : notaOriginal.notaRecuperacao
-      if (rec !== null && rec !== undefined && rec !== -1 && (rec < 0 || rec > 10)) {
-        throw new ErroValidacao(400, 'Nota de recuperação inválida: deve estar entre 0 e 10')
+      if (rec !== null && (typeof rec !== 'number' || !Number.isFinite(rec) || (rec !== -1 && (rec < 0 || rec > 10)))) {
+        throw new ErroValidacao(400, `${alvo}: nota de recuperação inválida — use um número de 0 a 10 (ou NR para "não realizou")`)
       }
 
       // Regra da escola: recuperação ≥ 5 aprova; abaixo disso não existe "aprovado na recuperação"
