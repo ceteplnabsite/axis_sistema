@@ -2,6 +2,7 @@
 import { prisma } from '@/lib/prisma'
 
 export type AssuntoRecuperacao = {
+  /** '' quando só a data foi definida (horário oficial) */
   assunto: string
   /** "AAAA-MM-DD" (opcional) */
   data: string | null
@@ -16,9 +17,10 @@ const TZ = 'America/Bahia'
 export const MAX_ASSUNTO = 1500
 export const MAX_ORIENTACOES = 300
 
-/** Converte o que está no banco para os campos da tela (data e hora no horário da Bahia; 00:00 = sem hora) */
+/** Converte o que está no banco para os campos da tela (data e hora no horário da Bahia; 00:00 = sem hora).
+ * Existe se houver assunto OU data: a data da prova vem do horário oficial, mesmo sem assunto. */
 export function assuntoDoBanco(d: { recuperacaoAssunto: string | null; recuperacaoData: Date | null; recuperacaoOrientacoes: string | null; recuperacaoAtualizadoEm: Date | null; recuperacaoAtualizadoPor: string | null }): AssuntoRecuperacao | null {
-  if (!d.recuperacaoAssunto) return null
+  if (!d.recuperacaoAssunto && !d.recuperacaoData) return null
   let data: string | null = null, hora: string | null = null
   if (d.recuperacaoData) {
     data = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d.recuperacaoData)
@@ -26,7 +28,7 @@ export function assuntoDoBanco(d: { recuperacaoAssunto: string | null; recuperac
     hora = h === '00:00' ? null : h
   }
   return {
-    assunto: d.recuperacaoAssunto, data, hora, orientacoes: d.recuperacaoOrientacoes,
+    assunto: d.recuperacaoAssunto ?? '', data, hora, orientacoes: d.recuperacaoOrientacoes,
     atualizadoEm: d.recuperacaoAtualizadoEm?.toISOString() ?? null, atualizadoPor: d.recuperacaoAtualizadoPor
   }
 }
@@ -41,6 +43,9 @@ export function quandoRecuperacao(a: Pick<AssuntoRecuperacao, 'data' | 'hora'>) 
 }
 
 type Usuario = { id: string; isSuperuser?: boolean; isDirecao?: boolean }
+
+/** Data e horário da prova: só a Direção/TI (seguem o horário oficial; o professor informa assunto e orientações) */
+export const podeMudarDataProva = (u: Usuario) => !!(u.isSuperuser || u.isDirecao)
 
 /** Professor da disciplina, Direção ou TI */
 export async function podeEditarAssunto(u: Usuario, disciplinaId: string) {

@@ -19,6 +19,7 @@ export default function AssuntoRecuperacaoCard({ disciplinaId, disciplinaNome, t
   const [info, setInfo] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [original, setOriginal] = useState('')
+  const [podeMudarData, setPodeMudarData] = useState(false)
 
   useEffect(() => {
     getAssuntoRecuperacao(disciplinaId).then(r => {
@@ -26,7 +27,7 @@ export default function AssuntoRecuperacaoCard({ disciplinaId, disciplinaNome, t
       const a = r.assunto
       setAssunto(a?.assunto ?? ''); setData(a?.data ?? ''); setHora(a?.hora ?? ''); setOrientacoes(a?.orientacoes ?? '')
       setOriginal(JSON.stringify([a?.assunto ?? '', a?.data ?? '', a?.hora ?? '', a?.orientacoes ?? '']))
-      setOutras(r.outrasTurmas)
+      setOutras(r.outrasTurmas); setPodeMudarData(r.podeMudarData)
       if (a?.atualizadoEm) setInfo(`Salvo por ${a.atualizadoPor ?? 'alguém'} em ${new Date(a.atualizadoEm).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`)
     }).finally(() => setCarregando(false))
   }, [disciplinaId])
@@ -66,12 +67,12 @@ export default function AssuntoRecuperacaoCard({ disciplinaId, disciplinaNome, t
           </label>
           <div className="grid sm:grid-cols-3 gap-3">
             <label className="block">
-              <span className="text-sm font-medium text-slate-700">Data <span className="font-normal text-slate-400">(opcional)</span></span>
-              <input type="date" value={data} onChange={e => setData(e.target.value)} disabled={somenteLeitura} className={`${campo} mt-1`} />
+              <span className="text-sm font-medium text-slate-700">Data <span className="font-normal text-slate-400">{podeMudarData ? '(horário oficial)' : '(definida pela Direção)'}</span></span>
+              <input type="date" value={data} onChange={e => setData(e.target.value)} disabled={somenteLeitura || !podeMudarData} className={`${campo} mt-1`} />
             </label>
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Horário <span className="font-normal text-slate-400">(opcional)</span></span>
-              <input type="time" value={hora} onChange={e => setHora(e.target.value)} disabled={somenteLeitura || !data} className={`${campo} mt-1`} />
+              <input type="time" value={hora} onChange={e => setHora(e.target.value)} disabled={somenteLeitura || !data || !podeMudarData} className={`${campo} mt-1`} />
             </label>
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Orientações <span className="font-normal text-slate-400">(opcional)</span></span>
@@ -79,6 +80,9 @@ export default function AssuntoRecuperacaoCard({ disciplinaId, disciplinaNome, t
                 placeholder="Ex.: trazer calculadora" className={`${campo} mt-1`} />
             </label>
           </div>
+          {!podeMudarData && (
+            <p className="text-xs text-slate-500 -mt-1">A data e o horário da prova seguem o horário oficial de recuperação e só a Direção altera. {data ? '' : 'Ainda não definida.'}</p>
+          )}
           {outras.length > 0 && !somenteLeitura && (
             <label className="flex items-start gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={aplicarOutras} onChange={e => setAplicarOutras(e.target.checked)} className="mt-0.5 rounded" />

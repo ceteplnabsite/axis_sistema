@@ -101,6 +101,8 @@ function Resultado({ boletim: b, onSair }: { boletim: Boletim; onSair: () => voi
         </div>
       </div>
 
+      <MinhasProvas disciplinas={b.disciplinas} />
+
       <ul className="space-y-2">
         {b.disciplinas.map(d => <LinhaDisciplina key={d.nome} d={d} />)}
       </ul>
@@ -120,6 +122,41 @@ function Resultado({ boletim: b, onSair }: { boletim: Boletim; onSair: () => voi
         </button>
       </div>
     </div>
+  )
+}
+
+/** Provas de recuperação do aluno em ordem de data (horário oficial). Provisório = ainda falta nota de unidade. */
+function MinhasProvas({ disciplinas }: { disciplinas: DisciplinaBoletim[] }) {
+  const rc = disciplinas.filter(d => d.situacao === 'RC')
+  if (!rc.length) return null
+  const comData = rc.filter(d => d.recuperacao?.data).sort((a, b) => (a.recuperacao!.data! + a.nome).localeCompare(b.recuperacao!.data! + b.nome))
+  const semData = rc.filter(d => !d.recuperacao?.data)
+  return (
+    <section className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden break-inside-avoid">
+      <h2 className="flex items-center gap-2 px-4 py-3 bg-indigo-50 text-sm font-semibold text-indigo-900">
+        <CalendarDays size={16} /> Minhas provas de recuperação
+      </h2>
+      <ul className="divide-y divide-slate-100">
+        {comData.map(d => (
+          <li key={d.nome} className="flex items-start justify-between gap-3 px-4 py-2.5">
+            <span className="text-sm text-slate-800">
+              {d.nome}
+              {d.faltando.length > 0 && <span className="block text-xs text-orange-700">caso você fique em recuperação (ainda falta nota)</span>}
+            </span>
+            <span className="shrink-0 text-sm font-semibold text-slate-900 tabular-nums">{d.recuperacao!.quando}</span>
+          </li>
+        ))}
+        {semData.map(d => (
+          <li key={d.nome} className="flex items-start justify-between gap-3 px-4 py-2.5">
+            <span className="text-sm text-slate-800">
+              {d.nome}
+              {d.faltando.length > 0 && <span className="block text-xs text-orange-700">caso você fique em recuperação (ainda falta nota)</span>}
+            </span>
+            <span className="shrink-0 text-xs text-slate-500">data a confirmar com a coordenação</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -177,7 +214,9 @@ function LinhaDisciplina({ d }: { d: DisciplinaBoletim }) {
           </p>
           {d.recuperacao ? (
             <>
-              <p className="mt-1 text-sm text-slate-800 whitespace-pre-line">{d.recuperacao.assunto}</p>
+              {d.recuperacao.assunto
+                ? <p className="mt-1 text-sm text-slate-800 whitespace-pre-line">{d.recuperacao.assunto}</p>
+                : <p className="mt-1 text-sm text-slate-500">O professor ainda não informou o assunto da recuperação.</p>}
               {(d.recuperacao.quando || d.recuperacao.orientacoes) && (
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
                   {d.recuperacao.quando && <span className="inline-flex items-center gap-1"><CalendarDays size={12} /> {d.recuperacao.quando}</span>}

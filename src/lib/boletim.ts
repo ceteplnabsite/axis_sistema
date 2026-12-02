@@ -10,8 +10,8 @@ export type DisciplinaBoletim = {
   media: number | null
   situacao: 'AP' | 'RC' | null
   faltando: Unidade[]
-  /** só preenchido quando a situação é RC */
-  recuperacao: { assunto: string; quando: string | null; orientacoes: string | null } | null
+  /** só preenchido quando a situação é RC. assunto '' = professor ainda não informou; data "AAAA-MM-DD" do horário oficial */
+  recuperacao: { assunto: string; quando: string | null; data: string | null; orientacoes: string | null } | null
 }
 export type Boletim = {
   nome: string; turma: string; curso: string | null; turno: string | null; periodo: string
@@ -52,7 +52,7 @@ export async function boletimDoAluno(matricula: string): Promise<Boletim | null>
         media: mediaDasUnidades(n, semestral),
         situacao,
         faltando: unidadesFaltando(n, semestral),
-        recuperacao: a ? { assunto: a.assunto, quando: quandoRecuperacao(a), orientacoes: a.orientacoes } : null,
+        recuperacao: a ? { assunto: a.assunto, quando: quandoRecuperacao(a), data: a.data, orientacoes: a.orientacoes } : null,
       }
     })
   }
