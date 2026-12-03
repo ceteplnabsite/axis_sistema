@@ -85,7 +85,7 @@ const EVASAO = 'Transferidos / Evasão'
 async function turmaDaDisciplina(disciplinaId: string) {
   const d = await prisma.disciplina.findUnique({
     where: { id: disciplinaId },
-    select: { turma: { select: { id: true, nome: true, status: true, anoLetivo: true, disciplinas: { select: { id: true, nome: true } } } } }
+    select: { turma: { select: { id: true, nome: true, status: true, anoLetivo: true, cursoId: true, serie: true, disciplinas: { select: { id: true, nome: true } } } } }
   })
   return d?.turma ?? null
 }
@@ -113,7 +113,29 @@ async function planoDeNotas(matricula: string, alvo: { id: string; disciplinas: 
  * - sair: aluno desta turma que não aparece na lista do SIGEduc (vai para Transferidos / Evasão).
  * Nome repetido/ambíguo nunca entra nem sai sozinho.
  */
-export type PlanoMudancas = { entrar: MudancaEntrada[]; sair: MudancaSaida[]; duvidas: string[]; naoEncontrados: string[] }
+export type PlanoMudancas = {
+  entrar: MudancaEntrada[]; sair: MudancaSaida[]; duvidas: string[]; naoEncontrados: string[]
+  /** a lista parece ser de OUTRA turma: professor não aplica; a Direção só com confirmação */
+  suspeita: string | null
+  podeConfirmarSuspeita: boolean
+}
+
+/**
+ * Trava (03/12/2026: uma lista de outra turma mandou 29 alunos da 1TIM2 para a Evasão).
+ * Suspeita quando sai ou entra mais de 30% da turma (mínimo 3), ou entra aluno de outro curso/série.
+ */
+function avaliarSuspeita(alvo: { nome: string; cursoId: string | null; serie: string | null }, totalTurma: number,
+  sair: number, entrar: { turma: { nome: string; cursoId: string | null; serie: string | null } }[]): string | null {
+  const limite = Math.max(3, Math.ceil(totalTurma * 0.3))
+  const deOutroCurso = entrar.filter(e => e.turma.nome !== EVASAO && (e.turma.cursoId !== alvo.cursoId || e.turma.serie !== alvo.serie))
+  const motivos: string[] = []
+  if (sair > limite) motivos.push(`${sair} de ${totalTurma} estudantes sairiam da turma`)
+  if (entrar.length > limite) motivos.push(`${entrar.length} estudantes viriam de outras turmas`)
+  if (deOutroCurso.length) motivos.push(`${deOutroCurso.length} viria(m) de outro curso ou série (${[...new Set(deOutroCurso.map(e => e.turma.nome))].join(', ')})`)
+  if (!motivos.length) return null
+  return `Esta lista parece ser de outra turma, não da ${alvo.nome}: ${motivos.join('; ')}. Confira no SIGEduc se abriu a turma certa.`
+}
+const ehGestao = (u: { isSuperuser?: boolean | null; isDirecao?: boolean | null }) => !!(u.isSuperuser || u.isDirecao)
 
 export async function planejarMudancasTurma(disciplinaId: string, nomesSigeduc: string[]): Promise<PlanoMudancas | { erro: string }> {
   const session = await auth()
@@ -121,7 +143,7 @@ export async function planejarMudancasTurma(disciplinaId: string, nomesSigeduc: 
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
   const alvo = await turmaDaDisciplina(disciplinaId)
   if (!alvo) return { erro: 'Turma não encontrada' }
-  if (alvo.status === 'ENCERRADA') return { entrar: [], sair: [], duvidas: [], naoEncontrados: [] }
+  if (alvo.status === 'ENCERRADA') return { entrar: [], sair: [], duvidas: [], naoEncontrados: [], suspeita: null, podeConfirmarSuspeita: false }
 
   const nomes = [...new Set(nomesSigeduc.slice(0, 300))]
   const daTurma = await prisma.estudante.findMany({ where: { turmaId: alvo.id }, select: { matricula: true, nome: true, nomesAlternativos: true } })
@@ -135,10 +157,11 @@ export async function planejarMudancasTurma(disciplinaId: string, nomesSigeduc: 
 
   // quem entra: procura na escola (turmas do ano letivo + Evasão), fora desta turma
   const entrar: MudancaEntrada[] = [], duvidas: string[] = [], naoEncontrados: string[] = []
+  const turmasDeQuemEntra: { turma: { nome: string; cursoId: string | null; serie: string | null } }[] = []
   if (naoAchados.length) {
     const escola = await prisma.estudante.findMany({
       where: { turmaId: { not: alvo.id }, turma: { OR: [{ anoLetivo: alvo.anoLetivo ?? undefined }, { nome: EVASAO }] } },
-      select: { matricula: true, nome: true, nomesAlternativos: true, turma: { select: { nome: true } } }
+      select: { matricula: true, nome: true, nomesAlternativos: true, turma: { select: { nome: true, cursoId: true, serie: true } } }
     })
     const naEscola = casarNomes(naoAchados, escola)
     const porMat = new Map(escola.map(e => [e.matricula, e]))
@@ -147,15 +170,17 @@ export async function planejarMudancasTurma(disciplinaId: string, nomesSigeduc: 
       if (r && 'matricula' in r) {
         const e = porMat.get(r.matricula)!
         entrar.push({ matricula: e.matricula, nome: e.nome, turmaAtual: e.turma.nome, notasQueVem: (await planoDeNotas(e.matricula, alvo)).length })
+        turmasDeQuemEntra.push({ turma: e.turma })
       } else if (r && 'ambiguo' in r) duvidas.push(n)
       else naoEncontrados.push(n)
     }
   }
-  return { entrar, sair: sair.map(a => ({ matricula: a.matricula, nome: a.nome })), duvidas, naoEncontrados }
+  const suspeita = avaliarSuspeita(alvo, daTurma.length, sair.length, turmasDeQuemEntra)
+  return { entrar, sair: sair.map(a => ({ matricula: a.matricula, nome: a.nome })), duvidas, naoEncontrados, suspeita, podeConfirmarSuspeita: ehGestao(session.user) }
 }
 
 /** Aplica as mudanças de turma (confirmadas pelo professor na prévia). Tudo numa transação, com auditoria. */
-export async function aplicarMudancasTurma(disciplinaId: string, entrar: string[], sair: string[]): Promise<{ ok: true; entraram: number; sairam: number; notasMovidas: number } | { erro: string }> {
+export async function aplicarMudancasTurma(disciplinaId: string, entrar: string[], sair: string[], confirmarSuspeita = false): Promise<{ ok: true; entraram: number; sairam: number; notasMovidas: number } | { erro: string }> {
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
@@ -163,10 +188,16 @@ export async function aplicarMudancasTurma(disciplinaId: string, entrar: string[
   if (!alvo || alvo.status === 'ENCERRADA') return { erro: 'Turma não encontrada ou encerrada' }
 
   // confere de novo no servidor (o que chegou do navegador não basta)
-  const plano = await prisma.estudante.findMany({ where: { matricula: { in: [...entrar, ...sair] } }, select: { matricula: true, nome: true, turmaId: true, turma: { select: { nome: true } } } })
+  const plano = await prisma.estudante.findMany({ where: { matricula: { in: [...entrar, ...sair] } }, select: { matricula: true, nome: true, turmaId: true, turma: { select: { nome: true, cursoId: true, serie: true } } } })
   const porMat = new Map(plano.map(e => [e.matricula, e]))
   if (entrar.some(m => !porMat.has(m) || porMat.get(m)!.turmaId === alvo.id)) return { erro: 'A lista mudou desde a prévia. Recarregue e confira de novo.' }
   if (sair.some(m => porMat.get(m)?.turmaId !== alvo.id)) return { erro: 'A lista mudou desde a prévia. Recarregue e confira de novo.' }
+
+  // trava: lista com cara de ser de outra turma (conferida de novo aqui, não vale o que veio do navegador)
+  const totalTurma = await prisma.estudante.count({ where: { turmaId: alvo.id } })
+  const suspeita = avaliarSuspeita(alvo, totalTurma, sair.length, entrar.map(m => ({ turma: porMat.get(m)!.turma })))
+  if (suspeita && !ehGestao(session.user)) return { erro: `${suspeita} Nada foi alterado. Se a lista estiver certa, peça à Direção para aplicar.` }
+  if (suspeita && !confirmarSuspeita) return { erro: `${suspeita} Nada foi alterado.` }
 
   let evasao = await prisma.turma.findFirst({ where: { nome: EVASAO }, select: { id: true } })
   if (!evasao && sair.length) evasao = await prisma.turma.create({ data: { nome: EVASAO, anoLetivo: alvo.anoLetivo }, select: { id: true } })
@@ -180,9 +211,9 @@ export async function aplicarMudancasTurma(disciplinaId: string, entrar: string[
     ...(sair.length ? [prisma.estudante.updateMany({ where: { matricula: { in: sair }, turmaId: alvo.id }, data: { turmaId: evasao!.id, turmaAnteriorId: alvo.id, status: 'REMOVIDO_VIA_VARREDURA' } })] : []),
     prisma.auditLog.createMany({ data: [
       ...movimentos.map(x => ({ userId: session.user.id, entityType: 'ESTUDANTE', entityId: x.m, action: 'UPDATE',
-        details: JSON.stringify({ acao: 'SIGEDUC_ENTRAR_TURMA', de: porMat.get(x.m)!.turma.nome, para: alvo.nome, notasMovidas: x.notas.length, origem: 'importação SIGEduc' }) })),
+        details: JSON.stringify({ acao: 'SIGEDUC_ENTRAR_TURMA', de: porMat.get(x.m)!.turma.nome, para: alvo.nome, notasMovidas: x.notas.length, origem: 'importação SIGEduc', ...(suspeita ? { confirmadoPelaDirecaoApesarDe: suspeita } : {}) }) })),
       ...sair.map(m => ({ userId: session.user.id, entityType: 'ESTUDANTE', entityId: m, action: 'UPDATE',
-        details: JSON.stringify({ acao: 'SIGEDUC_SAIR_PARA_EVASAO', de: alvo.nome, para: EVASAO, origem: 'importação SIGEduc' }) })),
+        details: JSON.stringify({ acao: 'SIGEDUC_SAIR_PARA_EVASAO', de: alvo.nome, para: EVASAO, origem: 'importação SIGEduc', ...(suspeita ? { confirmadoPelaDirecaoApesarDe: suspeita } : {}) }) })),
     ] }),
   ])
   return { ok: true, entraram: entrar.length, sairam: sair.length, notasMovidas }

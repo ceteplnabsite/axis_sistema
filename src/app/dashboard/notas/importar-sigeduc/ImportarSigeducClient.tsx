@@ -43,6 +43,7 @@ export default function ImportarSigeducClient() {
   const [identificar, setIdentificar] = useState<{ nome: string; matricula: string; resultado?: ResultadoMatricula; ocupado?: boolean; erro?: string; usarNomeSigeduc?: boolean } | null>(null)
   const [aplicandoMud, setAplicandoMud] = useState(false)
   const [confirmMud, setConfirmMud] = useState(false)
+  const [conferiLista, setConferiLista] = useState(false)
 
   // 1. Recebe a tabela do SIGEduc (enviada pelo botão "Enviar ao Áxis")
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function ImportarSigeducClient() {
   const planejar = useCallback(() => {
     if (!dados || !disciplinaId) return
     const nomes = [...new Set(Object.values(dados.unidades).flatMap(l => (l ?? []).map(x => x.nome)))]
-    setMudancas(null)
+    setMudancas(null); setConferiLista(false)
     planejarMudancasTurma(disciplinaId, nomes).then(r => { if ('erro' in r) setErro(r.erro); else { setMudancas(r); setSairMarcados(new Set(r.sair.map(x => x.matricula))) } })
   }, [dados, disciplinaId])
   useEffect(() => { planejar() }, [planejar])
@@ -93,7 +94,7 @@ export default function ImportarSigeducClient() {
   const aplicarMudancas = async () => {
     if (!mudancas) return
     setAplicandoMud(true); setErro(null)
-    const r = await aplicarMudancasTurma(disciplinaId, mudancas.entrar.map(e => e.matricula), mudancas.sair.filter(s => sairMarcados.has(s.matricula)).map(s => s.matricula))
+    const r = await aplicarMudancasTurma(disciplinaId, mudancas.entrar.map(e => e.matricula), mudancas.sair.filter(s => sairMarcados.has(s.matricula)).map(s => s.matricula), conferiLista)
     setAplicandoMud(false); setConfirmMud(false)
     if ('erro' in r) { setErro(r.erro); return }
     const partes: string[] = []
@@ -299,6 +300,20 @@ export default function ImportarSigeducClient() {
                   <span className="text-xs text-slate-500">O SIGEduc é a referência: a turma do Áxis fica igual à lista do SIGEduc.</span>
                 </div>
                 <div className="p-5 space-y-4 text-sm">
+                  {mudancas.suspeita && (
+                    <div role="alert" className="rounded-xl border-2 border-rose-400 bg-rose-50 p-3 text-rose-900">
+                      <p className="flex items-start gap-1.5 font-semibold"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> Atenção: confira a turma no SIGEduc</p>
+                      <p className="mt-1">{mudancas.suspeita}</p>
+                      {mudancas.podeConfirmarSuspeita ? (
+                        <label className="mt-2 flex items-start gap-2 font-medium">
+                          <input type="checkbox" className="rounded mt-0.5" checked={conferiLista} onChange={e => setConferiLista(e.target.checked)} />
+                          Conferi no SIGEduc: esta é a lista certa da {axis.turma}. Aplicar mesmo assim.
+                        </label>
+                      ) : (
+                        <p className="mt-2 font-medium">As mudanças de turma e o salvamento das notas estão bloqueados. Abra no SIGEduc a página da {axis.turma} ou fale com a Direção.</p>
+                      )}
+                    </div>
+                  )}
                   {mudancas.naoEncontrados.length > 0 && (
                     <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3">
                       <p className="flex items-center gap-1.5 font-medium text-rose-800"><UserPlus size={15} /> Estão no SIGEduc, mas o Áxis não reconheceu ({mudancas.naoEncontrados.length})</p>
@@ -346,7 +361,7 @@ export default function ImportarSigeducClient() {
                     <p className="text-rose-700 flex items-start gap-1.5"><AlertTriangle size={15} className="shrink-0 mt-0.5" /> Nome repetido na escola, confira à mão: {mudancas.duvidas.join(', ')}</p>
                   )}
                   <p className="text-xs text-slate-500">Notas que o aluno já tem na turma nova são mantidas. Notas de turmas encerradas (semestre anterior) ficam lá como histórico.</p>
-                  {(mudancas.entrar.length > 0 || sairMarcados.size > 0) && (
+                  {(mudancas.entrar.length > 0 || sairMarcados.size > 0) && (!mudancas.suspeita || conferiLista) && (
                     confirmMud ? (
                       <div className="flex items-center gap-2">
                         <span className="text-slate-700">Confirma as mudanças de turma?</span>
@@ -475,7 +490,8 @@ export default function ImportarSigeducClient() {
                     </button>
                   </div>
                 ) : (
-                  <button onClick={() => setConfirmando(true)} disabled={!qtdMarcadas} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium flex items-center gap-2 disabled:opacity-40">
+                  <button onClick={() => setConfirmando(true)} disabled={!qtdMarcadas || (!!mudancas?.suspeita && !conferiLista)}
+                    title={mudancas?.suspeita && !conferiLista ? 'A lista parece ser de outra turma: confira no SIGEduc' : undefined} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium flex items-center gap-2 disabled:opacity-40">
                     <Save size={16} /> Salvar no Áxis
                   </button>
                 )}
