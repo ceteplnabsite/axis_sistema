@@ -85,7 +85,12 @@ export default function RecuperacaoTurmaClient({
     setSaving(true); setShowConfirmModal(false); setMessage(null);
     try {
       const relevantNotaIds = new Set(notasRecuperacao.filter(n => n.disciplinaId === disciplinaSelecionada).map(n => n.id))
-      const notasArray = Object.entries(notas).filter(([id]) => relevantNotaIds.has(id)).map(([notaId, val]) => ({ notaId, notaRecuperacao: parseFloat(val) })).filter(n => !isNaN(n.notaRecuperacao))
+      // envia só o que mudou; campo esvaziado apaga a nota já salva (null)
+      const notasArray = Object.entries(notas)
+        .filter(([id, val]) => relevantNotaIds.has(id) && val !== (originalNotas[id] ?? ''))
+        .map(([notaId, val]) => ({ notaId, notaRecuperacao: val.trim() === '' ? null : parseFloat(val.replace(',', '.')) }))
+        .filter(n => n.notaRecuperacao === null || !isNaN(n.notaRecuperacao))
+      if (!notasArray.length) { setMessage({ type: 'success', text: 'Nada mudou.' }); return }
       const response = await fetch('/api/notas/recuperacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notas: notasArray }) })
       if (response.ok) { setMessage({ type: 'success', text: 'Notas salvas!' }); setOriginalNotas(JSON.parse(JSON.stringify(notas))); router.refresh(); }
       else { const error = await response.json(); setMessage({ type: 'error', text: error.message || 'Erro ao salvar' }); }
@@ -97,7 +102,7 @@ export default function RecuperacaoTurmaClient({
   const recuperacaoTips = [
     {
       title: "Recuperação Final",
-      description: "A nota substitui o resultado final se for superior a 5.0.",
+      description: "Nota 5,0 ou mais aprova na recuperação. Abaixo disso, ou \"Não realizou\", o caso vai para o Conselho.",
       icon: <TrendingUp className="w-5 h-5 text-rose-600" />,
       color: "rose"
     },
