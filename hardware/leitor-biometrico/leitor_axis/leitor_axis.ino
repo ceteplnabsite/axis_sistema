@@ -8,9 +8,13 @@
   5. Envia o modelo ao Áxis (que guarda criptografado).
   Nada fica gravado no sensor: ele é só o "olho". (Na fase das listas, o Áxis devolve os modelos da turma.)
 
+  Rede: não precisa regravar o programa para trocar de Wi-Fi. Segure o botão BOOT por 3 s (ou ligue sem rede
+  configurada): o leitor cria a rede "Leitor-Axis-XXXX" (senha PORTAL_SENHA); conecte o celular e escolha a rede.
+  Guarda até 5 redes e usa a de melhor sinal. Detalhes em config_rede.h.
+
   Ligações: iguais às do teste_sensor (TX→GPIO16, RX→GPIO17). LED azul da placa = ocupado.
   Bibliotecas: "Adafruit Fingerprint Sensor Library" e "ArduinoJson" (v7).
-  Antes de compilar: copie segredos.exemplo.h para segredos.h e preencha.
+  Antes de compilar: copie segredos.exemplo.h para segredos.h e defina ao menos PORTAL_SENHA.
 */
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -21,6 +25,7 @@
 #include <mbedtls/base64.h>
 #include "sensor_raw.h"
 #include "segredos.h"
+#include "config_rede.h"
 
 #ifndef LED_BUILTIN
 #define LED_BUILTIN 2
@@ -43,7 +48,7 @@ WiFiClient clientePlano;
 WiFiClientSecure clienteSeguro;
 
 int http(const char *metodo, const String &caminho, const String &corpo, String &resposta) {
-  String url = String(AXIS_URL) + caminho;
+  String url = Rede::cfg.url + caminho;
   bool https = url.startsWith("https");
   if (https) clienteSeguro.setInsecure();   // TODO produção: fixar o certificado
   int code;
@@ -52,7 +57,7 @@ int http(const char *metodo, const String &caminho, const String &corpo, String 
     h.setReuse(false);
     if (https) h.begin(clienteSeguro, url); else h.begin(clientePlano, url);
     h.setTimeout(8000);
-    h.addHeader("Authorization", String("Bearer ") + AXIS_TOKEN);
+    h.addHeader("Authorization", String("Bearer ") + Rede::cfg.token);
     if (corpo.length()) h.addHeader("Content-Type", "application/json");
     code = strcmp(metodo, "POST") == 0 ? h.POST(corpo) : h.GET();
     resposta = code > 0 ? h.getString() : "";
@@ -157,15 +162,15 @@ void cadastrar(const String &id, const String &nome, const String &dedo) {
 void conectaWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
   tela("Conectando ao Wi-Fi...");
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_SENHA);
-  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(500);
-  tela(WiFi.status() == WL_CONNECTED ? "Wi-Fi ok: " + WiFi.localIP().toString() : "Sem Wi-Fi (tentando de novo)");
+  if (Rede::conecta()) tela("Wi-Fi ok: " + WiFi.SSID() + " " + WiFi.localIP().toString());
+  else tela("Sem Wi-Fi (tentando de novo)", "segure o BOOT 3 s para configurar a rede");
 }
 
 void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
+  pinMode(Rede::PINO_BOOT, INPUT_PULLUP);
+  Rede::carrega();
   SerialSensor.begin(57600, SERIAL_8N1, 16, 17);
   finger.begin(57600);
   delay(200);
@@ -173,6 +178,9 @@ void setup() {
   if (finger.getParameters() == FINGERPRINT_OK && finger.packet_len) tamPacote = finger.packet_len;
   finger.emptyDatabase();   // nada fica guardado no sensor: as digitais ficam (criptografadas) no Áxis
   tela("Sensor ok");
+  // nunca configurado (sem rede ou sem código do Áxis): abre o modo configuração.
+  // Se só não achou a rede agora (ex.: roteador ainda ligando depois de faltar luz), segue tentando; BOOT 3 s abre a configuração.
+  if (!Rede::cfg.n || !Rede::cfg.token.length() || !Rede::cfg.url.length()) Rede::portal(tela, LED_BUILTIN);
   conectaWifi();
   String r;
   int code = http("GET", "/api/leitor/ping", "", r);
@@ -181,6 +189,7 @@ void setup() {
 
 uint32_t ultimo = 0;
 void loop() {
+  if (Rede::pediuConfiguracao()) Rede::portal(tela, LED_BUILTIN);
   if (millis() - ultimo < 2000) return;
   ultimo = millis();
   conectaWifi();

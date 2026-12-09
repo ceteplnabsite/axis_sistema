@@ -30,3 +30,17 @@ Bibliotecas: **Adafruit Fingerprint Sensor Library** e **ArduinoJson** (v7).
 3. Em `leitor_axis/`, copie `segredos.exemplo.h` para `segredos.h` e preencha Wi-Fi, endereço do Áxis e o código.
 4. Grave o `leitor_axis`. No Monitor Serial deve aparecer "Axis ok", e na tela Biometria o leitor fica "conectado".
 5. Na tela Biometria, escolha o leitor e a turma, clique em **Cadastrar** num estudante e siga o leitor.
+
+## Trocar a rede Wi-Fi do leitor (sem regravar o programa)
+
+1. Segure o botão **BOOT** do ESP32 por 3 segundos. O LED azul começa a piscar rápido.
+   (Se o leitor nunca foi configurado, ele já liga assim.)
+2. No celular, conecte na rede **Leitor-Axis-XXXX**. A senha é a `PORTAL_SENHA` do `segredos.h`.
+3. A página de configuração abre sozinha (se não abrir, acesse `http://192.168.4.1`).
+4. Escolha a rede, digite a senha e toque em **Salvar rede**. A página diz se conectou.
+   Dá para guardar até 5 redes (ex.: Wi-Fi da Direção, da sala dos professores e o roteador do celular como reserva);
+   o leitor usa a de melhor sinal.
+5. Toque em **Sair da configuração**. O leitor reinicia e conecta.
+
+Na mesma página dá para trocar o endereço do Áxis e o código de acesso do leitor.
+Sem terminar, o modo configuração fecha sozinho em 10 minutos.
