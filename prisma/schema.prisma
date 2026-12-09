@@ -729,6 +729,8 @@ model ComandoLeitor {
   mensagem       String?
   criadoEm       DateTime  @default(now()) @map("criado_em")
   atualizadoEm   DateTime  @updatedAt @map("atualizado_em")
+  /// Quando o leitor terminou de comparar a digital nova com todas as já cadastradas (sem isso o cadastro é recusado)
+  conferidoEm    DateTime? @map("conferido_em")
   criadoPorId    String    @map("criado_por_id")
   leitor         LeitorBiometrico @relation(fields: [leitorId], references: [id], onDelete: Cascade)
 

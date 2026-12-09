@@ -14,6 +14,7 @@ const DEDOS: [string, string][] = [
   ['INDICADOR_DIREITO', 'Indicador direito'], ['POLEGAR_DIREITO', 'Polegar direito'], ['MEDIO_DIREITO', 'Médio direito'],
   ['INDICADOR_ESQUERDO', 'Indicador esquerdo'], ['POLEGAR_ESQUERDO', 'Polegar esquerdo'], ['MEDIO_ESQUERDO', 'Médio esquerdo'],
 ]
+const DEDO_PADRAO = 'INDICADOR_DIREITO'
 const nomeDedo = (d: string) => DEDOS.find(x => x[0] === d)?.[1] ?? d
 const online = (l: Leitor) => !!l.ultimoContato && Date.now() - new Date(l.ultimoContato).getTime() < 30_000
 
@@ -143,7 +144,7 @@ export default function BiometriaClient({ leitoresIniciais, turmas }: { leitores
                   <td className="text-right">
                     <button disabled={!leitor} onClick={() => setAlvo(e)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs disabled:opacity-40 hover:bg-indigo-700">
-                      <Fingerprint size={14} />{e.digitais.length ? 'Outro dedo' : 'Cadastrar'}
+                      <Fingerprint size={14} />{e.digitais.length ? 'Refazer' : 'Cadastrar'}
                     </button>
                   </td>
                 </tr>
@@ -179,8 +180,9 @@ function ModalToken({ nome, token, onClose }: { nome: string; token: string; onC
 }
 
 function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onClose: (mudou: boolean) => void }) {
-  const livres = DEDOS.filter(([d]) => !est.digitais.some(x => x.dedo === d))
-  const [dedo, setDedo] = useState(livres[0]?.[0] ?? DEDOS[0][0])
+  // Padrão: indicador direito (ou o dedo que a pessoa já tem, ao refazer). Outro dedo só depois de uma falha.
+  const [dedo, setDedo] = useState(est.digitais[0]?.dedo ?? DEDO_PADRAO)
+  const [outroDedo, setOutroDedo] = useState(false)
   const menor = est.idade === null || est.idade < 18
   const [autorizacao, setAutorizacao] = useState(menor ? 'RESPONSAVEL' : 'PROPRIA')
   const [termo, setTermo] = useState(false)
@@ -215,11 +217,18 @@ function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onC
         </div>
 
         {!pedido && (<>
-          <label className="block text-sm text-slate-500">Dedo
-            <select value={dedo} onChange={e => setDedo(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800">
-              {DEDOS.map(([d, n]) => <option key={d} value={d}>{n}{est.digitais.some(x => x.dedo === d) ? ' (substituir)' : ''}</option>)}
-            </select>
-          </label>
+          {outroDedo ? (<>
+            <label className="block text-sm text-slate-500">Dedo
+              <select value={dedo} onChange={e => setDedo(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800">
+                {DEDOS.map(([d, n]) => <option key={d} value={d}>{n}{est.digitais.some(x => x.dedo === d) ? ' (substituir)' : ''}</option>)}
+              </select>
+            </label>
+            <p className="text-xs text-slate-500">Use outro dedo só quando o {nomeDedo(DEDO_PADRAO).toLowerCase()} não lê (machucado, cicatriz, pele muito gasta).</p>
+          </>) : (
+            <p className="text-sm text-slate-600 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+              Dedo: <b>{nomeDedo(dedo)}</b>{est.digitais.some(x => x.dedo === dedo) ? ' (substitui a digital atual)' : ' (padrão)'}
+            </p>
+          )}
           <label className="block text-sm text-slate-500">Autorização
             <select value={autorizacao} onChange={e => setAutorizacao(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800">
               <option value="RESPONSAVEL">Termo assinado pelo responsável</option>
@@ -239,6 +248,10 @@ function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onC
           <PassoAPasso st={st} etapa={etapa} est={est} dedo={dedo} leitor={leitor}
             onCancelar={async () => { await cancelarPedido(pedido); setSt({ status: 'CANCELADO', mensagem: 'Cancelado pela Direção' }) }}
             onDeNovo={() => { setPedido(null); setSt(null); setEtapa(0) }}
+            onOutroDedo={() => {
+              setPedido(null); setSt(null); setEtapa(0); setOutroDedo(true)
+              if (dedo === DEDO_PADRAO) setDedo('INDICADOR_ESQUERDO')
+            }}
             onFechar={() => onClose(st.status === 'CONCLUIDO')} />
         )}
       </div>
@@ -247,15 +260,16 @@ function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onC
 }
 
 // Etapas do cadastro. O leitor (ESP32) avisa cada uma com um texto; aqui ele vira um passo a passo.
-// 0 aguardando o leitor · 1 primeira leitura · 2 retirar · 3 segunda leitura · 4 enviando · 5 concluído
+// 0 aguardando o leitor · 1 primeira leitura · 2 retirar · 3 segunda leitura · 4 conferindo repetida · 5 enviando · 6 concluído
 function etapaDaMensagem(status: string, msg: string | null): number | null {
-  if (status === 'CONCLUIDO') return 5
+  if (status === 'CONCLUIDO') return 6
   if (status === 'PENDENTE') return 0
   if (status !== 'EM_ANDAMENTO' || !msg) return status === 'EM_ANDAMENTO' ? 1 : null
   if (msg.includes('1a leitura')) return 1
   if (msg.startsWith('Retire')) return 2
   if (msg.includes('2a leitura')) return 3
-  if (msg.startsWith('Enviando')) return 4
+  if (msg.startsWith('Conferindo')) return 4
+  if (msg.startsWith('Enviando')) return 5
   return null
 }
 
@@ -263,17 +277,20 @@ function dicaDoErro(msg: string | null): string {
   const m = (msg ?? '').toLowerCase()
   if (m.includes('tempo esgotado')) return 'O leitor espera 30 segundos por leitura. Deixe o estudante pronto ao lado do leitor antes de tentar de novo.'
   if (m.includes('imagem ruim')) return 'Limpe o dedo e o vidro do sensor. O dedo deve ficar reto, cobrindo o vidro, sem apertar demais.'
+  if (m.includes('já está cadastrada')) return 'Confira se é a pessoa certa. Se a outra digital foi cadastrada por engano, remova-a na turma daquela pessoa e cadastre de novo.'
+  if (m.includes('conferir') || m.includes('comparar') || m.includes('conferiu')) return 'Confira o Wi-Fi do leitor e tente de novo.'
   if (m.includes('nao bateram')) return 'As duas leituras precisam ser do mesmo dedo, na mesma posição.'
   if (m.includes('expir') || m.includes('não respondeu') || m.includes('nao respondeu')) return 'Confira se o leitor está ligado e com o Wi-Fi conectado.'
   return 'Tente de novo. Se repetir, reinicie o leitor.'
 }
 
-function PassoAPasso({ st, etapa, est, dedo, leitor, onCancelar, onDeNovo, onFechar }: {
+function PassoAPasso({ st, etapa, est, dedo, leitor, onCancelar, onDeNovo, onOutroDedo, onFechar }: {
   st: { status: string; mensagem: string | null }; etapa: number; est: Est; dedo: string; leitor: Leitor
-  onCancelar: () => void; onDeNovo: () => void; onFechar: () => void
+  onCancelar: () => void; onDeNovo: () => void; onOutroDedo: () => void; onFechar: () => void
 }) {
   const fim = !['PENDENTE', 'EM_ANDAMENTO'].includes(st.status)
   const falhou = fim && st.status !== 'CONCLUIDO'
+  const repetida = !!st.mensagem?.includes('já está cadastrada')   // outro dedo não resolve: é outra pessoa
   const primeiro = est.nome.split(' ')[0]
   const qual = nomeDedo(dedo).toLowerCase()
   const passos: { titulo: string; texto: string }[] = [
@@ -281,6 +298,7 @@ function PassoAPasso({ st, etapa, est, dedo, leitor, onCancelar, onDeNovo, onFec
     { titulo: '1ª leitura', texto: `${primeiro} coloca o ${qual} no sensor e segura parado até o leitor pedir para retirar (até 30 s).` },
     { titulo: 'Retirar o dedo', texto: 'Tire o dedo do sensor por um instante.' },
     { titulo: '2ª leitura', texto: `Coloque o MESMO dedo (${qual}) de novo, na mesma posição, e segure parado.` },
+    { titulo: 'Conferindo se a digital já existe', texto: st.status === 'EM_ANDAMENTO' && st.mensagem?.startsWith('Conferindo') ? `O leitor compara com as digitais já cadastradas ${st.mensagem.replace(/^.*\(/, '(')}. O estudante já pode tirar o dedo.` : 'O leitor compara com as digitais já cadastradas, para a mesma digital não ficar em duas pessoas.' },
     { titulo: 'Enviando ao Áxis', texto: 'O leitor envia a digital (protegida) para o sistema.' },
   ]
 
@@ -333,6 +351,7 @@ function PassoAPasso({ st, etapa, est, dedo, leitor, onCancelar, onDeNovo, onFec
       ) : (
         <div className="flex gap-2">
           {st.status !== 'CONCLUIDO' && <button onClick={onDeNovo} className="flex-1 py-2 rounded-xl border border-slate-200">Tentar de novo</button>}
+          {falhou && st.status !== 'CANCELADO' && !repetida && <button onClick={onOutroDedo} className="flex-1 py-2 rounded-xl border border-slate-200">Tentar com outro dedo</button>}
           <button onClick={onFechar} className="flex-1 py-2 rounded-xl bg-slate-800 text-white">Fechar</button>
         </div>
       )}

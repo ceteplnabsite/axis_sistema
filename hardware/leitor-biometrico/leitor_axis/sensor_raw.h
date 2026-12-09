@@ -78,4 +78,18 @@ inline bool enviaModelo(Stream &s, uint8_t buffer, const uint8_t *dados, uint16_
   return true;
 }
 
+// Compara o modelo do CharBuffer1 com o do CharBuffer2 (comando Match, 0x03).
+// Devolve 1 = mesma digital, 0 = diferentes, -1 = falha de comunicação. 'pontuacao' = semelhança dada pelo sensor.
+inline int comparaBuffers(Stream &s, uint16_t &pontuacao) {
+  limpa(s);
+  uint8_t cmd[1] = {0x03};
+  enviaPacote(s, PID_COMANDO, cmd, 1);
+  uint8_t resp[8]; uint16_t n;
+  if (lePacote(s, resp, sizeof resp, n) != PID_RESPOSTA || n < 1) return -1;
+  pontuacao = n >= 3 ? (resp[1] << 8) | resp[2] : 0;
+  if (resp[0] == 0x00) return 1;
+  if (resp[0] == 0x08) return 0;
+  return -1;
+}
+
 } // namespace SensorRaw

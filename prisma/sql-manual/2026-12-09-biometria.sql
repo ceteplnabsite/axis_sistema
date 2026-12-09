@@ -39,3 +39,6 @@ CREATE TABLE IF NOT EXISTS "comandos_leitor" (
   "criado_por_id" TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "comandos_leitor_leitor_id_status_idx" ON "comandos_leitor"("leitor_id","status");
+
+-- Conferência de digital repetida: o leitor compara a digital nova com todas as cadastradas antes de salvar.
+ALTER TABLE "comandos_leitor" ADD COLUMN IF NOT EXISTS "conferido_em" TIMESTAMP(3);

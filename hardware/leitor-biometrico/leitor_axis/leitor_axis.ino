@@ -2,7 +2,10 @@
   LEITOR BIOMÉTRICO DO ÁXIS (ESP32) — versão 1: CADASTRO DE DIGITAIS
   1. Conecta no Wi-Fi e no Áxis (com o código de acesso do leitor).
   2. A cada 2 s pergunta ao Áxis se há pedido ("cadastrar a digital de Fulano").
-  3. Lê o dedo duas vezes, gera o modelo, copia do sensor e envia ao Áxis (que guarda criptografado).
+  3. Lê o dedo duas vezes, gera o modelo e copia do sensor.
+  4. Confere se essa digital já está cadastrada para outra pessoa: o Áxis manda as digitais em páginas e o
+     sensor compara uma a uma (comando Match). Se achar igual, avisa o Áxis e NÃO salva.
+  5. Envia o modelo ao Áxis (que guarda criptografado).
   Nada fica gravado no sensor: ele é só o "olho". (Na fase das listas, o Áxis devolve os modelos da turma.)
 
   Ligações: iguais às do teste_sensor (TX→GPIO16, RX→GPIO17). LED azul da placa = ocupado.
@@ -15,6 +18,7 @@
 #include <ArduinoJson.h>
 #include <Adafruit_Fingerprint.h>
 #include <base64.h>
+#include <mbedtls/base64.h>
 #include "sensor_raw.h"
 #include "segredos.h"
 
@@ -24,7 +28,9 @@
 
 HardwareSerial SerialSensor(2);
 Adafruit_Fingerprint finger(&SerialSensor);
-uint8_t modelo[4096];
+uint8_t modelo[4096];      // a digital nova
+uint8_t outra[4096];       // a digital cadastrada que está sendo comparada
+uint16_t tamPacote = 128;  // tamanho do pacote de dados do sensor (lido no início)
 
 // ---------- tela (por enquanto o Monitor Serial; depois um OLED) ----------
 void tela(const String &l1, const String &l2 = "") {
@@ -80,6 +86,42 @@ void esperaTirar(uint32_t timeoutMs = 10000) {
   while (finger.getImage() != FINGERPRINT_NOFINGER && millis() - t0 < timeoutMs) delay(80);
 }
 
+// Compara a digital nova (que está no CharBuffer1) com todas as já cadastradas.
+// Devolve true se pode salvar. Se achou igual ou deu erro, já avisou o Áxis e devolve false.
+bool conferirRepetida(const String &id) {
+  tela("Conferindo se a digital", "ja existe...");
+  int total = -1, conferidas = 0;
+  for (int pagina = 0; pagina < 1000; pagina++) {
+    String resp;
+    int code = http("GET", "/api/leitor/comando/" + id + "/conferir?pagina=" + String(pagina), "", resp);
+    if (code != 200) { respondeErro(id, "Falha ao buscar as digitais para conferir (" + String(code) + ")"); return false; }
+    JsonDocument d;
+    if (deserializeJson(d, resp)) { respondeErro(id, "Resposta invalida ao conferir"); return false; }
+    resp = "";                                   // libera a memória antes de comparar
+    total = d["total"] | 0;
+    for (JsonObject it : d["itens"].as<JsonArray>()) {
+      const char *b64 = it["t"] | "";
+      size_t tam = 0;
+      if (mbedtls_base64_decode(outra, sizeof outra, &tam, (const uint8_t *)b64, strlen(b64)) != 0 || !tam) continue;
+      if (!SensorRaw::enviaModelo(SerialSensor, 2, outra, tam, tamPacote)) { respondeErro(id, "Erro ao carregar digital no sensor"); return false; }
+      uint16_t pontos = 0;
+      int r = SensorRaw::comparaBuffers(SerialSensor, pontos);
+      if (r < 0) { respondeErro(id, "Erro do sensor ao comparar"); return false; }
+      conferidas++;
+      if (r == 1) {
+        String c, x; JsonDocument e; e["ok"] = false; e["duplicada"] = it["id"].as<const char *>(); e["pontuacao"] = pontos;
+        serializeJson(e, c);
+        http("POST", "/api/leitor/comando/" + id, c, x);
+        tela("DIGITAL JA CADASTRADA", "para outra pessoa - nao salva");
+        return false;
+      }
+    }
+    if (d["fim"] | true) break;
+  }
+  tela("Conferida: nenhuma igual", String(conferidas) + " de " + String(total));
+  return true;
+}
+
 void cadastrar(const String &id, const String &nome, const String &dedo) {
   digitalWrite(LED_BUILTIN, HIGH);
   tela(nome, "Coloque o " + dedo);
@@ -100,6 +142,7 @@ void cadastrar(const String &id, const String &nome, const String &dedo) {
 
   uint16_t tam = SensorRaw::baixaModelo(SerialSensor, 1, modelo, sizeof modelo);
   if (!tam) { respondeErro(id, "Nao consegui copiar o modelo do sensor"); return; }
+  if (!conferirRepetida(id)) { esperaTirar(); return; }
   tela("Enviando ao Axis...");
   avisaEtapa(id, "Enviando ao Axis");
   JsonDocument d; d["ok"] = true; d["template"] = base64::encode(modelo, tam);
@@ -127,6 +170,8 @@ void setup() {
   finger.begin(57600);
   delay(200);
   if (!finger.verifyPassword()) { tela("Sensor NAO encontrado", "confira as ligacoes"); while (true) delay(1000); }
+  if (finger.getParameters() == FINGERPRINT_OK && finger.packet_len) tamPacote = finger.packet_len;
+  finger.emptyDatabase();   // nada fica guardado no sensor: as digitais ficam (criptografadas) no Áxis
   tela("Sensor ok");
   conectaWifi();
   String r;
