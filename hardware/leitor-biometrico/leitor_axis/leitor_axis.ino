@@ -32,19 +32,26 @@ void tela(const String &l1, const String &l2 = "") {
 }
 
 // ---------- HTTP ----------
+// As conexões são globais: o HTTPClient não pode sobreviver à conexão que ele usa (isso derrubava o ESP32).
+WiFiClient clientePlano;
+WiFiClientSecure clienteSeguro;
+
 int http(const char *metodo, const String &caminho, const String &corpo, String &resposta) {
   String url = String(AXIS_URL) + caminho;
-  HTTPClient h;
-  WiFiClient plano;
-  WiFiClientSecure seguro;
-  if (url.startsWith("https")) { seguro.setInsecure(); h.begin(seguro, url); }   // TODO produção: fixar o certificado
-  else h.begin(plano, url);
-  h.setTimeout(8000);
-  h.addHeader("Authorization", String("Bearer ") + AXIS_TOKEN);
-  if (corpo.length()) h.addHeader("Content-Type", "application/json");
-  int code = strcmp(metodo, "POST") == 0 ? h.POST(corpo) : h.GET();
-  resposta = code > 0 ? h.getString() : "";
-  h.end();
+  bool https = url.startsWith("https");
+  if (https) clienteSeguro.setInsecure();   // TODO produção: fixar o certificado
+  int code;
+  {
+    HTTPClient h;
+    h.setReuse(false);
+    if (https) h.begin(clienteSeguro, url); else h.begin(clientePlano, url);
+    h.setTimeout(8000);
+    h.addHeader("Authorization", String("Bearer ") + AXIS_TOKEN);
+    if (corpo.length()) h.addHeader("Content-Type", "application/json");
+    code = strcmp(metodo, "POST") == 0 ? h.POST(corpo) : h.GET();
+    resposta = code > 0 ? h.getString() : "";
+    h.end();
+  }
   return code;
 }
 
