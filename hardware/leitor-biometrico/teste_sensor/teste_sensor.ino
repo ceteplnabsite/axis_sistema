@@ -4,8 +4,8 @@
   É isso que o Áxis vai fazer: guardar o modelo e devolvê-lo ao leitor na hora da lista.
 
   Ligações (sensor AS608 / R307 / R503 / FPM10A → ESP32):
-    VCC  → 3V3  (AS608 e R503 aceitam 3,3 V; R307/FPM10A costumam pedir 5 V → use o pino VIN/5V)
-    GND  → GND
+    VCC  → 3,3 V de uma fonte à parte (DY50-2V1/AS608 é 3,3 V; pelo 3V3 do ESP32 o USB da placa travou)
+    GND  → GND da fonte E GND do ESP32 (terra em comum)
     TX   → GPIO16 (RX2)   (fio verde ou amarelo, conforme o modelo)
     RX   → GPIO17 (TX2)
     (R503: o fio "Touch"/WAKEUP e o 3,3 V de toque podem ficar soltos neste teste)
@@ -59,7 +59,7 @@ void info() {
 
 void capturar() {
   Serial.println("Coloque o dedo...");
-  if (!esperaDedo(20000)) { Serial.println("Tempo esgotado"); return; }
+  if (!esperaDedo(180000)) { Serial.println("Tempo esgotado"); return; }
   if (finger.image2Tz(1) != FINGERPRINT_OK) { Serial.println("Imagem ruim, tente de novo"); return; }
   Serial.println("Ok. Tire o dedo.");
   esperaTirar();
@@ -86,7 +86,7 @@ void gravar() {
 
 void buscar() {
   Serial.println("Coloque o dedo...");
-  if (!esperaDedo(20000)) { Serial.println("Tempo esgotado"); return; }
+  if (!esperaDedo(60000)) { Serial.println("Tempo esgotado"); return; }
   if (finger.image2Tz(1) != FINGERPRINT_OK) { Serial.println("Imagem ruim"); return; }
   uint8_t r = finger.fingerSearch();
   if (r == FINGERPRINT_OK) Serial.printf("RECONHECIDO: posição %d, confiança %d\n", finger.fingerID, finger.confidence);

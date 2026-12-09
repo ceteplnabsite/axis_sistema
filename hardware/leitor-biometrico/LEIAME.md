@@ -9,12 +9,16 @@ Dois sketches para a Arduino IDE (placa **ESP32 Dev Module**):
 
 ## Ligações (sensor → ESP32)
 
-| Sensor | ESP32 |
+| Sensor | Liga em |
 |---|---|
-| VCC | 3V3 (AS608, R503) ou VIN/5V (R307, FPM10A); veja a etiqueta do seu modelo |
-| GND | GND |
-| TX | GPIO16 |
-| RX | GPIO17 |
+| 3V3 / VCC | Fonte de **3,3 V** à parte (ex.: pino 3.3V de um Arduino). Confira na plaquinha: o **DY50-2V1 (chip AS608) é 3,3 V**, não 5 V |
+| GND | GND da fonte **e** GND do ESP32 (terra em comum, obrigatório) |
+| TX | GPIO16 (RX2) do ESP32 |
+| RX | GPIO17 (TX2) do ESP32 |
+| T-OUT, T-3V3 | soltos |
+
+Testado em 09/12/2026 com DY50-2V1: alimentar o sensor pelo 3V3 ou VIN do próprio ESP32 derrubou o USB da placa;
+com fonte separada de 3,3 V e terra em comum funcionou (modelo de 1.536 bytes, reconhecimento com confiança 449).
 
 Bibliotecas: **Adafruit Fingerprint Sensor Library** e **ArduinoJson** (v7).
 
