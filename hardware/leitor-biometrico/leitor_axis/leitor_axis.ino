@@ -101,6 +101,7 @@ void cadastrar(const String &id, const String &nome, const String &dedo) {
   uint16_t tam = SensorRaw::baixaModelo(SerialSensor, 1, modelo, sizeof modelo);
   if (!tam) { respondeErro(id, "Nao consegui copiar o modelo do sensor"); return; }
   tela("Enviando ao Axis...");
+  avisaEtapa(id, "Enviando ao Axis");
   JsonDocument d; d["ok"] = true; d["template"] = base64::encode(modelo, tam);
   String c, resp; serializeJson(d, c);
   int code = http("POST", "/api/leitor/comando/" + id, c, resp);

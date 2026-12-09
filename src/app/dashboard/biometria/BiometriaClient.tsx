@@ -187,6 +187,7 @@ function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onC
   const [pedido, setPedido] = useState<string | null>(null)
   const [st, setSt] = useState<{ status: string; mensagem: string | null } | null>(null)
   const [erro, setErro] = useState('')
+  const [etapa, setEtapa] = useState(0) // última etapa alcançada (fica guardada para mostrar onde deu erro)
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current) }, [])
@@ -199,11 +200,12 @@ function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onC
     timer.current = setInterval(async () => {
       const s = await statusPedido(r.id)
       setSt(s)
+      const e = etapaDaMensagem(s.status, s.mensagem)
+      if (e !== null) setEtapa(e)
       if (!['PENDENTE', 'EM_ANDAMENTO'].includes(s.status) && timer.current) clearInterval(timer.current)
     }, 1500)
   }
 
-  const fim = st && !['PENDENTE', 'EM_ANDAMENTO'].includes(st.status)
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4">
@@ -234,23 +236,106 @@ function ModalCadastro({ est, leitor, onClose }: { est: Est; leitor: Leitor; onC
         </>)}
 
         {pedido && st && (
-          <div className="text-center space-y-3 py-2">
-            {st.status === 'CONCLUIDO' ? <CheckCircle2 size={48} className="mx-auto text-emerald-600" />
-              : fim ? <AlertTriangle size={48} className="mx-auto text-rose-600" />
-              : <Loader2 size={48} className="mx-auto text-indigo-600 animate-spin" />}
-            <p className="font-medium text-slate-800">
-              {st.status === 'PENDENTE' ? 'Aguardando o leitor…' : st.status === 'EM_ANDAMENTO' ? `${nomeDedo(dedo)}: siga as instruções do leitor`
-                : st.status === 'CONCLUIDO' ? 'Digital cadastrada!' : st.status === 'CANCELADO' ? 'Cancelado' : 'Não deu certo'}
-            </p>
-            {st.mensagem && <p className="text-sm text-slate-500">{st.mensagem}</p>}
-            {!fim ? <button onClick={async () => { await cancelarPedido(pedido); setSt({ status: 'CANCELADO', mensagem: 'Cancelado pela Direção' }) }} className="text-sm text-slate-500 underline">Cancelar</button>
-              : <div className="flex gap-2">
-                  {st.status !== 'CONCLUIDO' && <button onClick={() => { setPedido(null); setSt(null) }} className="flex-1 py-2 rounded-xl border border-slate-200">Tentar de novo</button>}
-                  <button onClick={() => onClose(st.status === 'CONCLUIDO')} className="flex-1 py-2 rounded-xl bg-slate-800 text-white">Fechar</button>
-                </div>}
-          </div>
+          <PassoAPasso st={st} etapa={etapa} est={est} dedo={dedo} leitor={leitor}
+            onCancelar={async () => { await cancelarPedido(pedido); setSt({ status: 'CANCELADO', mensagem: 'Cancelado pela Direção' }) }}
+            onDeNovo={() => { setPedido(null); setSt(null); setEtapa(0) }}
+            onFechar={() => onClose(st.status === 'CONCLUIDO')} />
         )}
       </div>
+    </div>
+  )
+}
+
+// Etapas do cadastro. O leitor (ESP32) avisa cada uma com um texto; aqui ele vira um passo a passo.
+// 0 aguardando o leitor · 1 primeira leitura · 2 retirar · 3 segunda leitura · 4 enviando · 5 concluído
+function etapaDaMensagem(status: string, msg: string | null): number | null {
+  if (status === 'CONCLUIDO') return 5
+  if (status === 'PENDENTE') return 0
+  if (status !== 'EM_ANDAMENTO' || !msg) return status === 'EM_ANDAMENTO' ? 1 : null
+  if (msg.includes('1a leitura')) return 1
+  if (msg.startsWith('Retire')) return 2
+  if (msg.includes('2a leitura')) return 3
+  if (msg.startsWith('Enviando')) return 4
+  return null
+}
+
+function dicaDoErro(msg: string | null): string {
+  const m = (msg ?? '').toLowerCase()
+  if (m.includes('tempo esgotado')) return 'O leitor espera 30 segundos por leitura. Deixe o estudante pronto ao lado do leitor antes de tentar de novo.'
+  if (m.includes('imagem ruim')) return 'Limpe o dedo e o vidro do sensor. O dedo deve ficar reto, cobrindo o vidro, sem apertar demais.'
+  if (m.includes('nao bateram')) return 'As duas leituras precisam ser do mesmo dedo, na mesma posição.'
+  if (m.includes('expir') || m.includes('não respondeu') || m.includes('nao respondeu')) return 'Confira se o leitor está ligado e com o Wi-Fi conectado.'
+  return 'Tente de novo. Se repetir, reinicie o leitor.'
+}
+
+function PassoAPasso({ st, etapa, est, dedo, leitor, onCancelar, onDeNovo, onFechar }: {
+  st: { status: string; mensagem: string | null }; etapa: number; est: Est; dedo: string; leitor: Leitor
+  onCancelar: () => void; onDeNovo: () => void; onFechar: () => void
+}) {
+  const fim = !['PENDENTE', 'EM_ANDAMENTO'].includes(st.status)
+  const falhou = fim && st.status !== 'CONCLUIDO'
+  const primeiro = est.nome.split(' ')[0]
+  const qual = nomeDedo(dedo).toLowerCase()
+  const passos: { titulo: string; texto: string }[] = [
+    { titulo: `Leitor “${leitor.nome}” recebe o pedido`, texto: 'Leva até 2 segundos. A luz azul do leitor acende quando ele começa.' },
+    { titulo: '1ª leitura', texto: `${primeiro} coloca o ${qual} no sensor e segura parado até o leitor pedir para retirar (até 30 s).` },
+    { titulo: 'Retirar o dedo', texto: 'Tire o dedo do sensor por um instante.' },
+    { titulo: '2ª leitura', texto: `Coloque o MESMO dedo (${qual}) de novo, na mesma posição, e segure parado.` },
+    { titulo: 'Enviando ao Áxis', texto: 'O leitor envia a digital (protegida) para o sistema.' },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 rounded-xl bg-indigo-50 border border-indigo-100 p-3">
+        <Fingerprint size={32} className="text-indigo-600 shrink-0" />
+        <div className="text-sm">
+          <p className="font-semibold text-slate-800">{est.nome}</p>
+          <p className="text-slate-600">Dedo: <b>{nomeDedo(dedo)}</b> · Leitor: {leitor.nome}</p>
+        </div>
+      </div>
+
+      <ol className="space-y-2">
+        {passos.map((p, i) => {
+          const feito = st.status === 'CONCLUIDO' || i < etapa
+          const atual = !fim && i === etapa
+          const erroAqui = falhou && i === etapa
+          return (
+            <li key={i} className={`flex gap-3 rounded-xl p-3 border ${erroAqui ? 'border-rose-200 bg-rose-50' : atual ? 'border-indigo-300 bg-indigo-50' : 'border-slate-100'}`}>
+              <span className="mt-0.5 shrink-0">
+                {erroAqui ? <AlertTriangle size={20} className="text-rose-600" />
+                  : feito ? <CheckCircle2 size={20} className="text-emerald-600" />
+                  : atual ? <Loader2 size={20} className="text-indigo-600 animate-spin" />
+                  : <span className="block w-5 h-5 rounded-full border-2 border-slate-200 text-[11px] text-slate-400 text-center leading-4">{i + 1}</span>}
+              </span>
+              <div className="text-sm">
+                <p className={`font-medium ${feito && !erroAqui ? 'text-slate-500' : 'text-slate-800'}`}>{p.titulo}</p>
+                {(atual || erroAqui) && <p className="text-slate-600">{p.texto}</p>}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+
+      {st.status === 'CONCLUIDO' && (
+        <p className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800">
+          <b>Digital cadastrada!</b> O {qual} de {primeiro} já pode ser usado nas listas de assinatura.
+        </p>
+      )}
+      {falhou && (
+        <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-800 space-y-1">
+          <p><b>{st.status === 'CANCELADO' ? 'Cancelado' : 'Não deu certo'}:</b> {st.mensagem ?? 'sem detalhes'}</p>
+          {st.status !== 'CANCELADO' && <p className="text-rose-700">{dicaDoErro(st.mensagem)}</p>}
+        </div>
+      )}
+
+      {!fim ? (
+        <button onClick={onCancelar} className="w-full text-sm text-slate-500 underline">Cancelar</button>
+      ) : (
+        <div className="flex gap-2">
+          {st.status !== 'CONCLUIDO' && <button onClick={onDeNovo} className="flex-1 py-2 rounded-xl border border-slate-200">Tentar de novo</button>}
+          <button onClick={onFechar} className="flex-1 py-2 rounded-xl bg-slate-800 text-white">Fechar</button>
+        </div>
+      )}
     </div>
   )
 }
