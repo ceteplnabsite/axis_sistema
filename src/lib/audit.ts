@@ -2,7 +2,7 @@ import { prisma } from "./prisma"
 import { v4 as uuidv4 } from "uuid"
 // Updated with AuditLog model
 
-type EntityType = 'NOTA' | 'QUESTAO' | 'USUARIO' | 'TURMA' | 'DISCIPLINA' | 'CONSELHO' | 'PROVA' | 'ESTUDANTE' | 'OCORRENCIA'
+type EntityType = 'NOTA' | 'QUESTAO' | 'USUARIO' | 'TURMA' | 'DISCIPLINA' | 'CONSELHO' | 'PROVA' | 'ESTUDANTE' | 'OCORRENCIA' | 'BIOMETRIA'
 
 export async function logAudit(
   userId: string,

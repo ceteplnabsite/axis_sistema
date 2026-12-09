@@ -46,6 +46,7 @@ model User {
   estudante             Estudante?            @relation("UserEstudante", fields: [estudanteId], references: [matricula])
   disciplinasPermitidas Disciplina[]          @relation("DisciplinaUsuarios")
   turmasPermitidas      Turma[]               @relation("TurmaUsuarios")
+  digitais              DigitalBiometrica[]
 
   @@map("users")
 }
@@ -296,6 +297,7 @@ model Estudante {
   portalAccess   User[]         @relation("UserEstudante")
   ocorrencias    Ocorrencia[]   @relation("OcorrenciaEstudantes")
   alertasSigeduc AlertaNotaSigeduc[]
+  digitais       DigitalBiometrica[]
 
   @@index([nome])
   @@index([turmaId])
@@ -677,4 +679,59 @@ model AlertaNotaSigeduc {
   @@index([disciplinaId])
   @@index([estudanteId])
   @@map("alertas_nota_sigeduc")
+}
+
+/// Leitor de digital (ESP32 + sensor). Autentica na API com um token; aqui só fica o hash.
+model LeitorBiometrico {
+  id             String    @id @default(cuid())
+  nome           String
+  tokenHash      String    @unique @map("token_hash")
+  ativo          Boolean   @default(true)
+  ultimoContato  DateTime? @map("ultimo_contato")
+  criadoEm       DateTime  @default(now()) @map("criado_em")
+  criadoPorId    String    @map("criado_por_id")
+  comandos       ComandoLeitor[]
+
+  @@map("leitores_biometricos")
+}
+
+/// Modelo (template) da digital, criptografado. Nunca a imagem do dedo. De um estudante OU de um usuário.
+model DigitalBiometrica {
+  id                String     @id @default(cuid())
+  estudanteId       String?    @map("estudante_id")
+  userId            String?    @map("user_id")
+  dedo              String
+  template          String     /// AES-256-GCM, base64 (iv.tag.dados)
+  tamanho           Int
+  autorizacao       String     /// RESPONSAVEL | PROPRIA
+  cadastradoEm      DateTime   @default(now()) @map("cadastrado_em")
+  cadastradoPorId   String     @map("cadastrado_por_id")
+  leitorId          String?    @map("leitor_id")
+  estudante         Estudante? @relation(fields: [estudanteId], references: [matricula], onDelete: Cascade, onUpdate: Cascade)
+  user              User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([estudanteId, dedo])
+  @@unique([userId, dedo])
+  @@map("digitais_biometricas")
+}
+
+/// Pedido da Direção para o leitor executar (ex.: cadastrar a digital de alguém). O leitor busca e responde.
+model ComandoLeitor {
+  id             String    @id @default(cuid())
+  leitorId       String    @map("leitor_id")
+  tipo           String    /// CADASTRAR
+  estudanteId    String?   @map("estudante_id")
+  userId         String?   @map("user_id")
+  nomePessoa     String    @map("nome_pessoa")
+  dedo           String
+  autorizacao    String
+  status         String    @default("PENDENTE") /// PENDENTE | EM_ANDAMENTO | CONCLUIDO | ERRO | CANCELADO
+  mensagem       String?
+  criadoEm       DateTime  @default(now()) @map("criado_em")
+  atualizadoEm   DateTime  @updatedAt @map("atualizado_em")
+  criadoPorId    String    @map("criado_por_id")
+  leitor         LeitorBiometrico @relation(fields: [leitorId], references: [id], onDelete: Cascade)
+
+  @@index([leitorId, status])
+  @@map("comandos_leitor")
 }

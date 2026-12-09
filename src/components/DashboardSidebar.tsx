@@ -28,6 +28,7 @@ import {
   ClipboardList,
   FileWarning,
   Accessibility,
+  Fingerprint,
   Target,
   Calendar
 } from "lucide-react"
@@ -154,6 +155,7 @@ export default function DashboardSidebar({
       title: "Configurações",
       links: [
         (user.isSuperuser || user.isDirecao) && { name: "Matriz Curricular", href: "/dashboard/matriz", icon: LayoutGrid },
+        (user.isSuperuser || user.isDirecao) && { name: "Biometria", href: "/dashboard/biometria", icon: Fingerprint },
         user.isSuperuser && { name: "Usuários", href: "/dashboard/usuarios", icon: Shield, badge: pendingUsersCount },
         user.isSuperuser && { name: "Configurações", href: "/dashboard/configuracoes", icon: Settings },
       ].filter(Boolean) as any[]

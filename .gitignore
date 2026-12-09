@@ -44,3 +44,4 @@ next-env.d.ts
 
 # dados locais (horarios, planilhas) - nao versionar
 /dados/
+hardware/leitor-biometrico/**/segredos.h
