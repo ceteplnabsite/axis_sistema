@@ -27,6 +27,26 @@ export type ResultadoFinal = {
   naoRealizou: boolean
   /** a situação veio de decisão do Conselho (e não só das notas) */
   peloConselho: boolean
+  /** recomendação para o aluno (hoje: o que fazer com a Dependência) */
+  orientacao: string | null
+}
+
+/** Recomendações da Direção para quem ficou em Dependência (resultado de 2026) */
+export const ORIENTACAO_DP_TCC_3ANO = 'Procure a vice-direção a partir de 11/02/2027 para os encaminhamentos devidos.'
+export const ORIENTACAO_DP_BASE = 'Aguarde os prazos da Prova Plural, que também começa durante a 1ª unidade de 2027.'
+export const ORIENTACAO_DP = 'A dependência acontecerá durante a 1ª unidade de 2027. Procure a vice-direção na segunda semana de fevereiro de 2027.'
+const ehTcc = (nome: string) => /^\s*tcc\b/i.test(nome)
+
+/** Disciplinas da base comum (dependência pela Prova Plural). Pelo nome exato: as áreas cadastradas estão incompletas. */
+const BASE_COMUM = ['arte', 'biologia', 'educacao fisica', 'filosofia', 'fisica', 'geografia', 'historia', 'ingles',
+  'lingua portuguesa', 'matematica', 'quimica', 'sociologia']
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+export const ehDisciplinaDaBase = (nome: string) => BASE_COMUM.includes(semAcento(nome))
+
+function orientacaoDependencia(disciplina: string, serie: string | null) {
+  if (ehTcc(disciplina) && (serie ?? '').trim() === '3') return ORIENTACAO_DP_TCC_3ANO
+  if (ehDisciplinaDaBase(disciplina)) return ORIENTACAO_DP_BASE
+  return ORIENTACAO_DP
 }
 
 export const ROTULOS_FINAIS: Record<CodigoFinal, string> = {
@@ -39,7 +59,7 @@ const CODIGO_DO_STATUS: Record<string, CodigoFinal> = {
   CONSERVADO: 'CO', RECUPERACAO: 'RC', DESISTENTE: 'DE',
 }
 
-function resultadoFinal(status: string, notaRecuperacao: number | null, situacao: 'AP' | 'RC' | 'DP'): ResultadoFinal {
+function resultadoFinal(status: string, notaRecuperacao: number | null, situacao: 'AP' | 'RC' | 'DP', disciplina: string, serie: string | null): ResultadoFinal {
   // aprovado pela média das unidades não passa pela recuperação nem pelo Conselho
   const codigo: CodigoFinal = situacao === 'AP' && status !== 'DESISTENTE' ? 'AP' : (CODIGO_DO_STATUS[status] ?? 'RC')
   const naoRealizou = notaRecuperacao === -1
@@ -48,6 +68,7 @@ function resultadoFinal(status: string, notaRecuperacao: number | null, situacao
     rec: notaRecuperacao !== null && notaRecuperacao >= 0 ? notaRecuperacao : null,
     naoRealizou,
     peloConselho: ['AC', 'CO', 'DE'].includes(codigo) || (codigo === 'DP' && situacao !== 'DP'),
+    orientacao: codigo === 'DP' ? orientacaoDependencia(disciplina, serie) : null,
   }
 }
 export type Boletim = {
@@ -65,7 +86,7 @@ export async function boletimDoAluno(matricula: string, opcoes: { conselho?: boo
     where: { matricula },
     select: {
       nome: true,
-      turma: { select: { id: true, nome: true, curso: true, turno: true, modalidade: true, status: true, createdAt: true, anoLetivo: true,
+      turma: { select: { id: true, nome: true, serie: true, curso: true, turno: true, modalidade: true, status: true, createdAt: true, anoLetivo: true,
         disciplinas: { select: { id: true, nome: true, recuperacaoAssunto: true, recuperacaoData: true, recuperacaoOrientacoes: true, recuperacaoAtualizadoEm: true, recuperacaoAtualizadoPor: true }, orderBy: { nome: 'asc' } } } },
       notas: { select: { disciplinaId: true, status: true, notaRecuperacao: true, nota1: true, nota2: true, nota3: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true } }
     }
@@ -93,7 +114,7 @@ export async function boletimDoAluno(matricula: string, opcoes: { conselho?: boo
         situacao,
         faltando: unidadesFaltando(n, semestral),
         recuperacao: a ? { assunto: a.assunto, quando: quandoRecuperacao(a), data: a.data, orientacoes: a.orientacoes } : null,
-        final: conselho ? resultadoFinal(n.status, n.notaRecuperacao, situacao) : null,
+        final: conselho ? resultadoFinal(n.status, n.notaRecuperacao, situacao, d.nome, t.serie) : null,
       }
     })
   }
