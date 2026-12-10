@@ -20,6 +20,8 @@ type Linha = {
 type LinhaRec = {
   chave: string; nome: string; matricula: string | null
   axis: number | null; sigeduc: number
+  /** o que será gravado: a nota, ou -1 (Não realizou) quando o SIGEduc tem 0,0 e o professor aceita a sugestão */
+  valor: number
   tipo: 'igual' | 'nova' | 'alterar' | 'nao_aplica' | 'nao_achado' | 'ambiguo'
   motivo?: string
 }
@@ -64,6 +66,8 @@ export default function ImportarSigeducClient() {
   const [confirmMud, setConfirmMud] = useState(false)
   const [conferiLista, setConferiLista] = useState(false)
   const [marcadasRec, setMarcadasRec] = useState<Set<string>>(new Set())
+  // 0,0 no SIGEduc: por padrão vira "Não realizou" (o aluno pode não ter vindo); aqui ficam os que são zero de verdade
+  const [zeroDeVerdade, setZeroDeVerdade] = useState<Set<string>>(new Set())
 
   // 1. Recebe a tabela do SIGEduc (enviada pelo botão "Enviar ao Áxis")
   useEffect(() => {
@@ -218,11 +222,13 @@ export default function ImportarSigeducClient() {
       const sig = notaSigeduc(l.nota)
       if (sig === null) continue
       const c = comparacao.casamento.get(l.nome)
-      if (!c || 'ambiguo' in c) { out.push({ chave: `r|${l.nome}`, nome: l.nome, matricula: null, axis: null, sigeduc: sig, tipo: c ? 'ambiguo' : 'nao_achado' }); continue }
+      if (!c || 'ambiguo' in c) { out.push({ chave: `r|${l.nome}`, nome: l.nome, matricula: null, axis: null, sigeduc: sig, valor: sig, tipo: c ? 'ambiguo' : 'nao_achado' }); continue }
       const a = porMatricula.get(c.matricula)!
+      const chave = `r|${a.matricula}`
+      const valor = sig === 0 && !zeroDeVerdade.has(chave) ? -1 : sig
       const motivo = motivoSemRecuperacao(axis.disciplina, axis.semestral, unidadesDepois(a), a.status)
-      const tipo: LinhaRec['tipo'] = motivo ? 'nao_aplica' : a.rec === null ? 'nova' : Math.abs(a.rec - sig) < 0.05 ? 'igual' : 'alterar'
-      out.push({ chave: `r|${a.matricula}`, nome: a.nome, matricula: a.matricula, axis: a.rec, sigeduc: sig, tipo, motivo: motivo ?? undefined })
+      const tipo: LinhaRec['tipo'] = motivo ? 'nao_aplica' : a.rec === null ? 'nova' : Math.abs(a.rec - valor) < 0.05 ? 'igual' : 'alterar'
+      out.push({ chave, nome: a.nome, matricula: a.matricula, axis: a.rec, sigeduc: sig, valor, tipo, motivo: motivo ?? undefined })
     }
     return out
   })()
@@ -261,7 +267,7 @@ export default function ImportarSigeducClient() {
         for (const l of recs) {
           const a = porMat.get(l.matricula!)
           if (!a?.notaId || a.status === 'APROVADO' || motivoSemRecuperacao(atual.disciplina, atual.semestral, { nota1: a.n1, nota2: a.n2, nota3: a.n3 }, a.status)) { fora++; continue }
-          enviar.push({ notaId: a.notaId, notaRecuperacao: l.sigeduc })
+          enviar.push({ notaId: a.notaId, notaRecuperacao: l.valor })
         }
         if (enviar.length) {
           const r = await fetch('/api/notas/recuperacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notas: enviar, contexto: 'SIGEDUC' }) })
@@ -588,8 +594,18 @@ export default function ImportarSigeducClient() {
                             <td className="px-3 py-2 text-center tabular-nums font-semibold text-slate-900">{fmt(l.sigeduc)}</td>
                             <td className="px-3 py-2 text-xs">
                               {l.tipo === 'igual' && <span className="text-slate-500">igual</span>}
-                              {l.tipo === 'nova' && <span className="text-indigo-700 font-medium">nota nova{l.sigeduc >= NOTA_MINIMA ? ' (aprova na recuperação)' : ''}</span>}
-                              {l.tipo === 'alterar' && <span className="text-orange-700 font-medium">vai alterar {fmt(l.axis)} → {fmt(l.sigeduc)}</span>}
+                              {l.tipo === 'nova' && <span className="text-indigo-700 font-medium">{l.valor === -1 ? 'vai salvar: Não realizou' : `nota nova${l.sigeduc >= NOTA_MINIMA ? ' (aprova na recuperação)' : ''}`}</span>}
+                              {l.tipo === 'alterar' && <span className="text-orange-700 font-medium">vai alterar {fmt(l.axis)} → {l.valor === -1 ? 'Não realizou' : fmt(l.valor)}</span>}
+                              {l.tipo === 'igual' && l.valor === -1 && <span className="text-slate-500"> (Não realizou)</span>}
+                              {l.sigeduc === 0 && l.matricula && l.tipo !== 'nao_aplica' && !axis.encerrada && (
+                                <div className="mt-1.5 space-y-0.5 text-slate-700" role="radiogroup" aria-label={`Recuperação 0,0 de ${l.nome}`}>
+                                  <p className="text-amber-800">0,0 no SIGEduc: o estudante pode não ter vindo.</p>
+                                  <label className="flex items-center gap-1.5"><input type="radio" checked={!zeroDeVerdade.has(l.chave)}
+                                    onChange={() => setZeroDeVerdade(z => { const n = new Set(z); n.delete(l.chave); return n })} /> marcar <b>Não realizou</b> (sugerido)</label>
+                                  <label className="flex items-center gap-1.5"><input type="radio" checked={zeroDeVerdade.has(l.chave)}
+                                    onChange={() => setZeroDeVerdade(z => new Set(z).add(l.chave))} /> fez a prova e tirou 0,0</label>
+                                </div>
+                              )}
                               {l.tipo === 'nao_aplica' && <span className="text-slate-500">não será salva: {l.motivo}</span>}
                               {l.tipo === 'nao_achado' && <span className="text-rose-700 font-medium">não encontrado nesta turma do Áxis</span>}
                               {l.tipo === 'ambiguo' && <span className="text-rose-700 font-medium">nome repetido ou parecido: confira à mão (não será aplicado)</span>}
