@@ -335,6 +335,12 @@ export default function ImportarSigeducClient() {
           </div>
         )}
 
+        {dados && dados.recuperacao && !dados.botao && (
+          <p className="text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-3 flex items-start gap-2">
+            <Download size={16} className="shrink-0 mt-0.5" />
+            <span>Dica: <Link href="/dashboard/notas/importar-sigeduc/instalar" className="underline font-medium">instale o botão mais uma vez</Link>. A versão nova se atualiza sozinha e você não precisa mais reinstalar.</span>
+          </p>
+        )}
         {erro && <p role="alert" className="text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">{erro}</p>}
         {salvo && <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex items-center gap-2"><CheckCircle2 size={16} /> {salvo}</p>}
 
@@ -571,7 +577,7 @@ export default function ImportarSigeducClient() {
               {!dados?.recuperacao ? (
                 <p className="px-5 py-4 text-sm text-amber-800 bg-amber-50 flex items-start gap-2">
                   <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-                  <span>O seu botão &ldquo;Enviar ao Áxis&rdquo; é da versão antiga e não lê a recuperação. <Link href="/dashboard/notas/importar-sigeduc/instalar" className="underline font-medium">Instale o botão de novo</Link> (arraste para a barra de favoritos, no lugar do antigo) e clique nele outra vez no SIGEduc.</span>
+                  <span>O seu botão &ldquo;Enviar ao Áxis&rdquo; é da versão antiga e não lê a recuperação. <Link href="/dashboard/notas/importar-sigeduc/instalar" className="underline font-medium">Instale o botão de novo</Link> (arraste para a barra de favoritos, no lugar do antigo) e clique nele outra vez no SIGEduc. É a última vez: o botão novo se atualiza sozinho.</span>
                 </p>
               ) : !linhasRec.length ? (
                 <p className="px-5 py-4 text-sm text-slate-500">Nenhuma nota de recuperação preenchida na página do SIGEduc.</p>

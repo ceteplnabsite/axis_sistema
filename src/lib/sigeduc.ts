@@ -15,6 +15,8 @@ export type DadosSigeduc = {
   unidades: Partial<Record<'1' | '2' | '3', LinhaSigeduc[]>>
   /** coluna "Rec. Final" da aba "Res. Final". Ausente = botão antigo (não lia a recuperação) */
   recuperacao?: LinhaSigeduc[]
+  /** versão do botão que se atualiza sozinho (ausente = botão antigo, instalado antes de 10/12/2026) */
+  botao?: number
 }
 
 /** Confere o formato do que chegou do navegador (nunca confiar no que vem de outra página) */
@@ -51,7 +53,8 @@ export function validarDadosSigeduc(x: unknown): DadosSigeduc | null {
     recuperacao = ok
   }
   if (!Object.keys(unidades).length && !recuperacao?.length) return null
-  return { fonte: 'SIGEduc', versao: 1, turma: d.turma.trim(), componente: d.componente.trim(), unidades, ...(recuperacao ? { recuperacao } : {}) }
+  const botao = typeof d.botao === 'number' && Number.isInteger(d.botao) && d.botao > 0 && d.botao < 1000 ? d.botao : undefined
+  return { fonte: 'SIGEduc', versao: 1, turma: d.turma.trim(), componente: d.componente.trim(), unidades, ...(recuperacao ? { recuperacao } : {}), ...(botao ? { botao } : {}) }
 }
 
 /** Todos os nomes de estudantes que vieram do SIGEduc (unidades e recuperação) */
@@ -87,25 +90,38 @@ export function semelhancaComponente(disciplinaAxis: string, componenteSigeduc: 
   return comuns / a.size
 }
 
+/** Versão do leitor (sobe a cada mudança; o botão que se atualiza sozinho sempre usa a mais nova) */
+export const VERSAO_BOTAO = 3
+
 /**
- * Código do botão "Enviar ao Áxis" (favorito). Roda na página do SIGEduc: só LÊ as tabelas
+ * Leitor da tela do SIGEduc. Roda na página do SIGEduc: só LÊ as tabelas
  * (nome + "Nota da Unidade" de cada aba e "Rec. Final" da aba "Res. Final") e manda para a aba do Áxis por postMessage.
- * Não clica em nada e não altera nada no SIGEduc.
+ * Não clica em nada e não altera nada no SIGEduc. Servido pelo Áxis em /api/sigeduc/botao.js.
  */
-export function codigoBotaoSigeduc(origemAxis: string) {
-  const js = `(()=>{const AX=${JSON.stringify(origemAxis)};
+export function scriptLeitorSigeduc(origemAxis: string) {
+  const js = `(()=>{const AX=${JSON.stringify(origemAxis)};const VERSAO_BOTAO=${VERSAO_BOTAO};
 const tit=t=>{for(const td of document.querySelectorAll('td.titulo'))if(td.textContent.trim().startsWith(t))return(td.nextElementSibling&&td.nextElementSibling.textContent||'').replace(/\\s+/g,' ').trim();return''};
 const nomeDe=tr=>{const el=tr&&(tr.querySelector('.nome-estudante-com-legendas')||tr.querySelector('td'));if(!el)return'';const d=el.querySelector('div')||el;let nome='';d.childNodes.forEach(n=>{if(n.nodeType===3)nome+=n.textContent});return nome.replace(/\\s+/g,' ').trim()};
 const unidades={};const recuperacao=[];
 document.querySelectorAll('input.nota').forEach(i=>{const m=(i.className||'').match(/\\bn([1-3])\\b/);if(!m)return;const nome=nomeDe(i.closest('tr'));if(!nome)return;(unidades[m[1]]=unidades[m[1]]||[]).push({nome,nota:(i.value||'').trim()})});
 document.querySelectorAll('input.ef').forEach(i=>{const nome=nomeDe(i.closest('tr'));if(nome)recuperacao.push({nome,nota:(i.value||'').trim()})});
 if(!Object.keys(unidades).length&&!recuperacao.length){alert('Áxis: abra no SIGEduc a tela "Lançar Notas para Avaliações das Unidades" de uma turma e clique de novo.');return}
-const dados={fonte:'SIGEduc',versao:1,turma:tit('Turma:'),componente:tit('Componente:'),unidades,recuperacao};
+const dados={fonte:'SIGEduc',versao:1,botao:VERSAO_BOTAO,turma:tit('Turma:'),componente:tit('Componente:'),unidades,recuperacao};
 const w=window.open(AX+'/dashboard/notas/importar-sigeduc','axis_sigeduc');
 if(!w){alert('Áxis: o navegador bloqueou a nova aba. Permita pop-ups para o SIGEduc e clique de novo.');return}
 let n=0;const iv=setInterval(()=>{if(++n>300){clearInterval(iv);return}try{w.postMessage({tipo:${JSON.stringify(TIPO_MENSAGEM)},dados},AX)}catch(e){}},1000);
 window.addEventListener('message',e=>{if(e.origin===AX&&e.data&&e.data.tipo===${JSON.stringify(TIPO_RECEBIDO)})clearInterval(iv)});})()`
-  return 'javascript:' + encodeURIComponent(js.replace(/\n/g, ''))
+  return js.replace(/\n/g, '')
+}
+
+/**
+ * Código do botão "Enviar ao Áxis" (favorito). A cada clique ele busca o leitor mais novo no Áxis
+ * (assim melhorias chegam sem reinstalar); se o Áxis não responder, usa a cópia embutida.
+ */
+export function codigoBotaoSigeduc(origemAxis: string) {
+  const reserva = scriptLeitorSigeduc(origemAxis)
+  const js = `(()=>{const s=document.createElement('script');s.src=${JSON.stringify(origemAxis + '/api/sigeduc/botao.js')}+'?t='+Date.now();s.onerror=()=>{${reserva}};document.body.appendChild(s)})()`
+  return 'javascript:' + encodeURIComponent(js)
 }
 
 /** Diferença (em pontos) entre a nota do Áxis e a do SIGEduc a partir da qual a importação alerta o professor */
