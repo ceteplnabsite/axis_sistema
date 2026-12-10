@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { StatusNota } from '@prisma/client'
 import { canGradeDisciplina } from '@/lib/permissions'
-import { STATUS_DECISAO_CONSELHO, aprovadoNaRecuperacao, isTurmaSemestral, unidadesFaltando } from '@/lib/conselho'
+import { semRecuperacao, STATUS_DECISAO_CONSELHO, aprovadoNaRecuperacao, isTurmaSemestral, unidadesFaltando } from '@/lib/conselho'
 
 export const runtime = 'nodejs'
 
@@ -85,6 +85,15 @@ export async function POST(request: NextRequest) {
       const rec = d.novaNotaRec !== undefined ? d.novaNotaRec : notaOriginal.notaRecuperacao
       if (rec !== null && (typeof rec !== 'number' || !Number.isFinite(rec) || (rec !== -1 && (rec < 0 || rec > 10)))) {
         throw new ErroValidacao(400, `${alvo}: nota de recuperação inválida — use um número de 0 a 10 (ou NR para "não realizou")`)
+      }
+
+      // TCC não tem recuperação: com média abaixo de 5 fica em Dependência (o Conselho não muda isso)
+      if (semRecuperacao(notaOriginal.disciplina.nome)) {
+        if (!['DEPENDENCIA', 'DESISTENTE'].includes(d.novoStatus) || (d.novaNotaRec !== undefined && d.novaNotaRec !== null)) {
+          throw new ErroValidacao(400, `${alvo}: TCC não tem recuperação; com média abaixo de 5 fica em Dependência`)
+        }
+        validadas.push({ notaOriginal, status: d.novoStatus as StatusNota, rec: null, alvo })
+        continue
       }
 
       // Regra da escola: recuperação ≥ 5 aprova; abaixo disso não existe "aprovado na recuperação"

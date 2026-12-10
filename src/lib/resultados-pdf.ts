@@ -60,7 +60,7 @@ export function gerarPdfResultados(dados: NonNullable<Awaited<ReturnType<typeof 
         if (unit === 'UNIDADE_1') return n.isDesistenteUnid1 ? (n.nota1 !== null ? `${fmt(n.nota1)}\n(INF)` : 'DS') : fmt(n.nota1)
         if (unit === 'UNIDADE_2') return n.isDesistenteUnid2 ? (n.nota2 !== null ? `${fmt(n.nota2)}\n(INF)` : 'DS') : fmt(n.nota2)
         if (unit === 'UNIDADE_3') return n.isDesistenteUnid3 ? (n.nota3 !== null ? `${fmt(n.nota3)}\n(INF)` : 'DS') : fmt(n.nota3)
-        const sit = situacaoFinal(n, semestral)
+        const sit = situacaoFinal(n, semestral, disc.nome)
         const falta = rotuloFaltando(n, semestral)
         return falta ? `${sit}|${falta}` : sit // "RC|U3": a unidade sem nota é desenhada pequena em didDrawCell
       })
@@ -245,6 +245,7 @@ export function gerarPdfResultados(dados: NonNullable<Awaited<ReturnType<typeof 
              ? [
                  { code: 'AP', label: 'Aprovado (média 5 ou mais)', ...branco },
                  { code: 'RC', label: 'Recuperação (média abaixo de 5)', bg: [249, 115, 22], txt: [255, 255, 255], border: [249, 115, 22] },
+                 { code: 'DP', label: 'Dependência (TCC: sem recuperação)', bg: [225, 29, 72], txt: [255, 255, 255], border: [225, 29, 72] },
                ]
              : [
                  { code: '5+', label: 'Na média', ...branco },

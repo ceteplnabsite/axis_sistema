@@ -83,7 +83,8 @@ export default function BoletimClient({ aberto }: { aberto: boolean }) {
 function Resultado({ boletim: b, onSair }: { boletim: Boletim; onSair: () => void }) {
   const ap = b.disciplinas.filter(d => d.situacao === 'AP').length
   const rc = b.disciplinas.filter(d => d.situacao === 'RC' && !d.faltando.length).length
-  const rcProvisorio = b.disciplinas.filter(d => d.situacao === 'RC' && d.faltando.length).length
+  const rcProvisorio = b.disciplinas.filter(d => (d.situacao === 'RC' || d.situacao === 'DP') && d.faltando.length).length
+  const dp = b.disciplinas.filter(d => d.situacao === 'DP' && !d.faltando.length).length
   const semNota = b.disciplinas.filter(d => !d.unidades).length
   return (
     <div className="space-y-4">
@@ -96,6 +97,7 @@ function Resultado({ boletim: b, onSair }: { boletim: Boletim; onSair: () => voi
         <div className="flex flex-wrap gap-2 mt-4 text-sm">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-800 px-3 py-1"><CheckCircle2 size={14} /> {ap} aprovada{ap === 1 ? '' : 's'}</span>
           {rc > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500 text-white px-3 py-1"><AlertTriangle size={14} /> {rc} em recuperação</span>}
+          {dp > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 text-white px-3 py-1"><AlertTriangle size={14} /> {dp} em dependência</span>}
           {rcProvisorio > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 text-orange-800 px-3 py-1"><AlertTriangle size={14} /> {rcProvisorio} abaixo de 5, faltam notas</span>}
           {semNota > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 text-slate-600 px-3 py-1"><CircleDashed size={14} /> {semNota} sem nota</span>}
         </div>
@@ -161,9 +163,10 @@ function MinhasProvas({ disciplinas }: { disciplinas: DisciplinaBoletim[] }) {
 }
 
 function LinhaDisciplina({ d }: { d: DisciplinaBoletim }) {
-  const provisorio = d.situacao === 'RC' && d.faltando.length > 0
+  const provisorio = (d.situacao === 'RC' || d.situacao === 'DP') && d.faltando.length > 0
   const corMedia = d.situacao === 'AP' ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-    : provisorio ? 'bg-orange-50 border-orange-200 text-orange-800' : 'bg-orange-500 border-orange-500 text-white'
+    : provisorio ? 'bg-orange-50 border-orange-200 text-orange-800'
+    : d.situacao === 'DP' ? 'bg-rose-600 border-rose-600 text-white' : 'bg-orange-500 border-orange-500 text-white'
   return (
     <li className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden break-inside-avoid">
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
@@ -171,7 +174,8 @@ function LinhaDisciplina({ d }: { d: DisciplinaBoletim }) {
         {d.situacao ? (
           <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold ${
             d.situacao === 'AP' ? 'bg-emerald-500 text-white'
-              : provisorio ? 'bg-orange-100 text-orange-800 border border-orange-200' : 'bg-orange-500 text-white'}`}>
+              : provisorio ? 'bg-orange-100 text-orange-800 border border-orange-200'
+              : d.situacao === 'DP' ? 'bg-rose-600 text-white' : 'bg-orange-500 text-white'}`}>
             {d.situacao}
           </span>
         ) : (
@@ -207,6 +211,14 @@ function LinhaDisciplina({ d }: { d: DisciplinaBoletim }) {
         <p className="px-4 py-3 text-sm text-slate-500">O professor ainda não lançou nota nesta disciplina.</p>
       )}
 
+      {d.situacao === 'DP' && (
+        <p className="mx-3 mb-3 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800">
+          <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+          {provisorio
+            ? 'Esta disciplina não tem recuperação: se a média final ficar abaixo de 5, ela fica em Dependência.'
+            : 'Esta disciplina não tem recuperação: com média abaixo de 5, ela fica em Dependência.'}
+        </p>
+      )}
       {d.situacao === 'RC' && (
         <div className="mx-3 mb-3 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2.5">
           <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-700">

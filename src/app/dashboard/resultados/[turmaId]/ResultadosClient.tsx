@@ -19,6 +19,7 @@ type UnitOption = 'FINAL' | 'UNIDADE_1' | 'UNIDADE_2' | 'UNIDADE_3'
 const ESTILO_SITUACAO: Record<SituacaoFinal, string> = {
   AP: 'bg-emerald-500 text-white shadow-sm',
   RC: 'bg-amber-500 text-white shadow-sm',
+  DP: 'bg-rose-600 text-white shadow-sm',
 }
 const SEM_NOTA = <span title="O professor ainda não lançou nota" className="px-1 py-0.5 rounded border border-dashed border-slate-300 bg-slate-50 text-[8px] leading-tight font-medium text-slate-500 text-center">sem<br />nota</span>
 
@@ -104,16 +105,17 @@ export default function ResultadosTurmaClient({
     }
   }
 
+  const nomeDisciplina = new Map(disciplinas.map(d => [d.id, d.nome]))
   const renderCellContent = (n: NotaResultado | undefined) => {
     if (!n) return SEM_NOTA
 
     if (selectedUnit === 'FINAL') {
-        const sit = situacaoFinal(n, semestral)
+        const sit = situacaoFinal(n, semestral, nomeDisciplina.get(n.disciplinaId))
         const falta = rotuloFaltando(n, semestral)
         return (
             <div className="flex flex-col items-center justify-center gap-[1px]"
               title={SITUACOES_FINAIS[sit] + (falta ? ` · falta nota: ${falta.replace(/U/g, 'Unidade ')}` : '')}>
-              <span className={`min-w-5 h-5 px-0.5 rounded flex items-center justify-center text-[9px] font-medium ${sit === 'RC' && falta ? ESTILO_RC_PROVISORIO : ESTILO_SITUACAO[sit]}`}>
+              <span className={`min-w-5 h-5 px-0.5 rounded flex items-center justify-center text-[9px] font-medium ${sit !== 'AP' && falta ? ESTILO_RC_PROVISORIO : ESTILO_SITUACAO[sit]}`}>
                 {sit}
               </span>
               {falta && <span className="text-[7px] font-semibold leading-none text-orange-600 whitespace-nowrap">falta {falta}</span>}
@@ -294,6 +296,7 @@ export default function ResultadosTurmaClient({
              {[
                { id: 'AP', cls: ESTILO_SITUACAO.AP, label: 'Aprovado (média ≥ 5)' },
                { id: 'RC', cls: ESTILO_SITUACAO.RC, label: 'Recuperação (média < 5)' },
+               { id: 'DP', cls: ESTILO_SITUACAO.DP, label: 'Dependência (TCC: sem recuperação)' },
              ].map(item => (
                <div key={item.id} className="flex items-center space-x-1.5">
                  <span className={`min-w-5 h-5 px-0.5 rounded flex items-center justify-center text-[9px] font-medium ${item.cls}`}>{item.id}</span>

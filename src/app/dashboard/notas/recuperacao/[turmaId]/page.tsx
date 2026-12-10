@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import RecuperacaoClient from "./RecuperacaoClient"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
-import { isTurmaSemestral, unidadesFaltando } from "@/lib/conselho"
+import { isTurmaSemestral, semRecuperacao, unidadesFaltando } from "@/lib/conselho"
 
 export const metadata = {
   title: 'Áxis - Notas'
@@ -28,7 +28,8 @@ async function getNotasRecuperacao(turmaId: string, session: Session) {
     orderBy: { nome: 'asc' }
   })
 
-  const disciplinasIds = new Set(disciplinas.map((d: any) => d.id))
+  // TCC não tem recuperação (abaixo de 5 vai direto para Dependência)
+  const disciplinasIds = new Set(disciplinas.filter(d => !semRecuperacao(d.nome)).map(d => d.id))
 
   // 2. Turma, estudantes ativos e notas que não foram aprovadas direto pelas unidades
   const turma = await prisma.turma.findUnique({

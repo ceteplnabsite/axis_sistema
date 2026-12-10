@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { v4 as uuidv4 } from 'uuid'
 import { logAudit } from '@/lib/audit'
 import { canGradeDisciplina } from '@/lib/permissions'
-import { isTurmaSemestral, mediaDasUnidades, statusPelasUnidades, statusProtegido } from '@/lib/conselho'
+import { isTurmaSemestral, mediaDasUnidades, semRecuperacao, statusPelasUnidades, statusProtegido } from '@/lib/conselho'
 
 export const runtime = 'nodejs'
 
@@ -111,10 +111,13 @@ export async function POST(request: NextRequest) {
 
         const unidades = { nota1: finalN1, nota2: finalN2, nota3: finalN3, isDesistenteUnid1: l.inf1, isDesistenteUnid2: l.inf2, isDesistenteUnid3: l.inf3 }
         const media = mediaDasUnidades(unidades, isSemestral)
-        const calculado = statusPelasUnidades(unidades, isSemestral)
+        const calculado = statusPelasUnidades(unidades, isSemestral, disciplineName)
         const currentStatus = existing[0].status
-        // Decisão do Conselho/recuperação continua valendo enquanto as unidades não aprovarem sozinhas
-        const finalStatus = calculado === 'RECUPERACAO' && statusProtegido(currentStatus) ? currentStatus : calculado
+        // Decisão do Conselho/recuperação continua valendo enquanto as unidades não aprovarem sozinhas.
+        // TCC (sem recuperação): abaixo de 5 é sempre Dependência; só o desistente continua desistente.
+        const finalStatus = semRecuperacao(disciplineName)
+          ? (calculado === 'DEPENDENCIA' && currentStatus === 'DESISTENTE' ? currentStatus : calculado)
+          : calculado === 'RECUPERACAO' && statusProtegido(currentStatus) ? currentStatus : calculado
 
         await prisma.$executeRaw`
           UPDATE "notas_finais"
@@ -145,7 +148,7 @@ export async function POST(request: NextRequest) {
       } else {
         const unidades = { nota1: l.n1, nota2: l.n2, nota3: l.n3, isDesistenteUnid1: l.inf1, isDesistenteUnid2: l.inf2, isDesistenteUnid3: l.inf3 }
         const media = mediaDasUnidades(unidades, isSemestral)
-        const status = statusPelasUnidades(unidades, isSemestral)
+        const status = statusPelasUnidades(unidades, isSemestral, disciplineName)
         const newId = uuidv4()
         await prisma.$executeRaw`
           INSERT INTO "notas_finais" (

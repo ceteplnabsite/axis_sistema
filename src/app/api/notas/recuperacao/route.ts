@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { StatusNota } from '@prisma/client'
 import { logAudit } from '@/lib/audit'
 import { canGradeDisciplina } from '@/lib/permissions'
-import { aprovadoNaRecuperacao, isTurmaSemestral, statusProtegido, unidadesFaltando } from '@/lib/conselho'
+import { semRecuperacao, aprovadoNaRecuperacao, isTurmaSemestral, statusProtegido, unidadesFaltando } from '@/lib/conselho'
 
 export const runtime = 'nodejs'
 
@@ -66,6 +66,7 @@ export async function POST(request: NextRequest) {
         prisma.disciplina.findUnique({ where: { id: notaOriginal.disciplinaId }, select: { nome: true, turma: { select: { status: true, modalidade: true } } } })
       ])
       if (discipline?.turma?.status === 'ENCERRADA') throw new Error('Turma encerrada — não é possível lançar recuperação')
+      if (semRecuperacao(discipline?.nome)) throw new Error(`${discipline?.nome} não tem recuperação: com média abaixo de 5 o aluno fica em Dependência`)
 
       const faltando = unidadesFaltando(notaOriginal, isTurmaSemestral(discipline?.turma?.modalidade))
       if (faltando.length) {
@@ -118,6 +119,9 @@ export async function POST(request: NextRequest) {
     console.error('Erro ao lançar recuperação:', error)
     
     // Mensagens mais específicas para erros de validação
+    if (error.message.includes('não tem recuperação')) {
+      return NextResponse.json({ message: error.message }, { status: 400 })
+    }
     if (error.message.includes('deve estar entre 0 e 10')) {
       return NextResponse.json({ message: error.message }, { status: 400 })
     }
