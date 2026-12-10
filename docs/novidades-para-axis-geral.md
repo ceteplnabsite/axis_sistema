@@ -33,7 +33,7 @@ Regra da escola: o professor lança a recuperação no SIGEduc e não quer digit
 O que faz:
 - **Botão "Enviar ao Áxis"** (favorito): agora também lê a coluna "Rec. Final" da aba "Res. Final", na mesma tela das
   unidades. Quem tem o botão antigo vê um aviso para instalar de novo.
-- Botão que se atualiza sozinho (em teste, só dev): o favorito virou um carregador que busca o leitor em
+- Botão que se atualiza sozinho (publicado, main 77fb6e8): o favorito virou um carregador que busca o leitor em
   `/api/sigeduc/botao.js` a cada clique, com uma cópia embutida para quando o Áxis não responde. Quem instalar essa
   versão não precisa reinstalar nas próximas melhorias (`VERSAO_BOTAO` em `src/lib/sigeduc.ts`).
 - **Tela de importação:** ganhou a seção "Recuperação", com a nota do Áxis × a do SIGEduc.
