@@ -50,7 +50,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { isBancoQuestoesAtivo, anoLetivoAtual, lembreteNotasAtivo, lembreteNotasInicio, resumoMensagensAtivo, boletimOnlineAtivo } = body
+    const { isBancoQuestoesAtivo, anoLetivoAtual, lembreteNotasAtivo, lembreteNotasInicio, resumoMensagensAtivo, boletimOnlineAtivo, resultadoConselhoInicio } = body
     
     // Filtra apenas campos definidos
     const data: any = {}
@@ -59,6 +59,12 @@ export async function PUT(request: NextRequest) {
     if (lembreteNotasAtivo !== undefined) data.lembreteNotasAtivo = !!lembreteNotasAtivo
     if (resumoMensagensAtivo !== undefined) data.resumoMensagensAtivo = !!resumoMensagensAtivo
     if (boletimOnlineAtivo !== undefined) data.boletimOnlineAtivo = !!boletimOnlineAtivo
+    if (resultadoConselhoInicio !== undefined) {
+      if (!dataValida(resultadoConselhoInicio)) {
+        return NextResponse.json({ message: 'Data do resultado do Conselho inválida' }, { status: 400 })
+      }
+      data.resultadoConselhoInicio = resultadoConselhoInicio
+    }
     if (lembreteNotasInicio !== undefined) {
       if (!dataValida(lembreteNotasInicio)) {
         return NextResponse.json({ message: 'Data de início do lembrete inválida' }, { status: 400 })
@@ -76,7 +82,8 @@ export async function PUT(request: NextRequest) {
         ...(data.lembreteNotasAtivo !== undefined ? { lembreteNotasAtivo: data.lembreteNotasAtivo } : {}),
         ...(data.lembreteNotasInicio ? { lembreteNotasInicio: data.lembreteNotasInicio } : {}),
         ...(data.resumoMensagensAtivo !== undefined ? { resumoMensagensAtivo: data.resumoMensagensAtivo } : {}),
-        ...(data.boletimOnlineAtivo !== undefined ? { boletimOnlineAtivo: data.boletimOnlineAtivo } : {})
+        ...(data.boletimOnlineAtivo !== undefined ? { boletimOnlineAtivo: data.boletimOnlineAtivo } : {}),
+        ...(data.resultadoConselhoInicio ? { resultadoConselhoInicio: data.resultadoConselhoInicio } : {})
       }
     })
     
