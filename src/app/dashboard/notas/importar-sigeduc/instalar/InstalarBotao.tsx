@@ -48,15 +48,18 @@ export default function InstalarBotao() {
             <p className="font-medium text-slate-900">Use no SIGEduc</p>
             <ol className="text-sm text-slate-600 list-decimal ml-4 space-y-1">
               <li>No SIGEduc, abra <b>Diário de Classe Digital → Lançar Notas para Avaliações das Unidades</b> da turma.</li>
-              <li>Clique no favorito <b>Enviar ao Áxis</b>. O Áxis abre numa nova aba com as notas das unidades lidas.</li>
+              <li>Clique no favorito <b>Enviar ao Áxis</b>. O Áxis abre numa nova aba com as notas das unidades e a <b>recuperação</b> (coluna &ldquo;Rec. Final&rdquo; da aba &ldquo;Res. Final&rdquo;).</li>
               <li>Confira a turma, a disciplina e as diferenças, e clique em <b>Salvar no Áxis</b>.</li>
             </ol>
           </div>
         </div>
         <div className="flex gap-3 items-start bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm text-emerald-900">
           <ShieldCheck size={20} className="shrink-0" />
-          <p>O botão <b>só lê</b> a tabela que está na sua tela do SIGEduc (nome e Nota da Unidade). Ele não clica em nada, não altera nada no SIGEduc e não usa sua senha. No Áxis, nada é salvo sem a sua confirmação.</p>
+          <p>O botão <b>só lê</b> as tabelas que estão na sua tela do SIGEduc (nome, Nota da Unidade e Rec. Final). Ele não clica em nada, não altera nada no SIGEduc e não usa sua senha. No Áxis, nada é salvo sem a sua confirmação.</p>
         </div>
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-4">
+          <b>Já tinha o botão?</b> Instale de novo (arraste para a barra e apague o antigo): a versão nova também traz a nota da recuperação.
+        </p>
         <p className="text-xs text-slate-400 flex items-center gap-1.5"><Bookmark size={13} /> Se o navegador bloquear a nova aba, permita pop-ups para o site do SIGEduc.</p>
       </main>
     </div>

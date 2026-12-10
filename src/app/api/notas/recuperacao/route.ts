@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 })
     }
 
-    const { notas } = await request.json()
+    const { notas, contexto } = await request.json()
 
     if (!Array.isArray(notas) || notas.length === 0) {
       return NextResponse.json({ message: 'Dados inválidos' }, { status: 400 })
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
         alvo: p.aluno, disciplina: p.disciplina,
         anterior: { st: p.anterior.st, rec: p.anterior.rec },
         atual: { st: p.novoStatus, rec: p.rec },
-        context: 'RECUPERACAO'
+        context: contexto === 'SIGEDUC' ? 'RECUPERACAO_SIGEDUC' : 'RECUPERACAO'
       })
     }
     const results = planos

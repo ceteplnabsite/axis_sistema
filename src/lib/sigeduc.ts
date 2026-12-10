@@ -13,6 +13,8 @@ export type DadosSigeduc = {
   componente: string
   /** "1" | "2" | "3" → linhas daquela unidade (nota '' = campo vazio no SIGEduc) */
   unidades: Partial<Record<'1' | '2' | '3', LinhaSigeduc[]>>
+  /** coluna "Rec. Final" da aba "Res. Final". Ausente = botão antigo (não lia a recuperação) */
+  recuperacao?: LinhaSigeduc[]
 }
 
 /** Confere o formato do que chegou do navegador (nunca confiar no que vem de outra página) */
@@ -22,10 +24,7 @@ export function validarDadosSigeduc(x: unknown): DadosSigeduc | null {
   if (d.fonte !== 'SIGEduc' || d.versao !== 1) return null
   if (typeof d.turma !== 'string' || typeof d.componente !== 'string' || d.turma.length > 300 || d.componente.length > 400) return null
   if (!d.unidades || typeof d.unidades !== 'object') return null
-  const unidades: DadosSigeduc['unidades'] = {}
-  for (const u of ['1', '2', '3'] as const) {
-    const linhas = (d.unidades as Record<string, unknown>)[u]
-    if (linhas === undefined) continue
+  const lerLinhas = (linhas: unknown): LinhaSigeduc[] | null => {
     if (!Array.isArray(linhas) || linhas.length > 300) return null
     const ok: LinhaSigeduc[] = []
     for (const l of linhas) {
@@ -35,11 +34,29 @@ export function validarDadosSigeduc(x: unknown): DadosSigeduc | null {
       if (nota.trim() !== '' && !/^\d{1,2}([.,]\d{1,2})?$/.test(nota.trim())) return null
       ok.push({ nome: nome.trim(), nota: nota.trim() })
     }
+    return ok
+  }
+  const unidades: DadosSigeduc['unidades'] = {}
+  for (const u of ['1', '2', '3'] as const) {
+    const linhas = (d.unidades as Record<string, unknown>)[u]
+    if (linhas === undefined) continue
+    const ok = lerLinhas(linhas)
+    if (!ok) return null
     unidades[u] = ok
   }
-  if (!Object.keys(unidades).length) return null
-  return { fonte: 'SIGEduc', versao: 1, turma: d.turma.trim(), componente: d.componente.trim(), unidades }
+  let recuperacao: LinhaSigeduc[] | undefined
+  if (d.recuperacao !== undefined) {
+    const ok = lerLinhas(d.recuperacao)
+    if (!ok) return null
+    recuperacao = ok
+  }
+  if (!Object.keys(unidades).length && !recuperacao?.length) return null
+  return { fonte: 'SIGEduc', versao: 1, turma: d.turma.trim(), componente: d.componente.trim(), unidades, ...(recuperacao ? { recuperacao } : {}) }
 }
+
+/** Todos os nomes de estudantes que vieram do SIGEduc (unidades e recuperação) */
+export const nomesDosDados = (d: DadosSigeduc) =>
+  [...new Set([...Object.values(d.unidades).flatMap(l => (l ?? []).map(x => x.nome)), ...(d.recuperacao ?? []).map(x => x.nome)])]
 
 /** "ANA BEATRIZ CERQUEIRA DOS SANTOS" e "Ana Beatriz Cerqueira dos Santos" viram a mesma chave */
 export const normalizarNome = (s: string) =>
@@ -71,17 +88,19 @@ export function semelhancaComponente(disciplinaAxis: string, componenteSigeduc: 
 }
 
 /**
- * Código do botão "Enviar ao Áxis" (favorito). Roda na página do SIGEduc: só LÊ a tabela
- * (nome + "Nota da Unidade" de cada aba) e manda para a aba do Áxis por postMessage.
+ * Código do botão "Enviar ao Áxis" (favorito). Roda na página do SIGEduc: só LÊ as tabelas
+ * (nome + "Nota da Unidade" de cada aba e "Rec. Final" da aba "Res. Final") e manda para a aba do Áxis por postMessage.
  * Não clica em nada e não altera nada no SIGEduc.
  */
 export function codigoBotaoSigeduc(origemAxis: string) {
   const js = `(()=>{const AX=${JSON.stringify(origemAxis)};
 const tit=t=>{for(const td of document.querySelectorAll('td.titulo'))if(td.textContent.trim().startsWith(t))return(td.nextElementSibling&&td.nextElementSibling.textContent||'').replace(/\\s+/g,' ').trim();return''};
-const unidades={};
-document.querySelectorAll('input.nota').forEach(i=>{const m=(i.className||'').match(/\\bn([1-3])\\b/);if(!m)return;const tr=i.closest('tr');const el=tr&&tr.querySelector('.nome-estudante-com-legendas');if(!el)return;const d=el.querySelector('div')||el;let nome='';d.childNodes.forEach(n=>{if(n.nodeType===3)nome+=n.textContent});nome=nome.replace(/\\s+/g,' ').trim();if(!nome)return;(unidades[m[1]]=unidades[m[1]]||[]).push({nome,nota:(i.value||'').trim()})});
-if(!Object.keys(unidades).length){alert('Áxis: abra no SIGEduc a tela "Lançar Notas para Avaliações das Unidades" de uma turma e clique de novo.');return}
-const dados={fonte:'SIGEduc',versao:1,turma:tit('Turma:'),componente:tit('Componente:'),unidades};
+const nomeDe=tr=>{const el=tr&&(tr.querySelector('.nome-estudante-com-legendas')||tr.querySelector('td'));if(!el)return'';const d=el.querySelector('div')||el;let nome='';d.childNodes.forEach(n=>{if(n.nodeType===3)nome+=n.textContent});return nome.replace(/\\s+/g,' ').trim()};
+const unidades={};const recuperacao=[];
+document.querySelectorAll('input.nota').forEach(i=>{const m=(i.className||'').match(/\\bn([1-3])\\b/);if(!m)return;const nome=nomeDe(i.closest('tr'));if(!nome)return;(unidades[m[1]]=unidades[m[1]]||[]).push({nome,nota:(i.value||'').trim()})});
+document.querySelectorAll('input.ef').forEach(i=>{const nome=nomeDe(i.closest('tr'));if(nome)recuperacao.push({nome,nota:(i.value||'').trim()})});
+if(!Object.keys(unidades).length&&!recuperacao.length){alert('Áxis: abra no SIGEduc a tela "Lançar Notas para Avaliações das Unidades" de uma turma e clique de novo.');return}
+const dados={fonte:'SIGEduc',versao:1,turma:tit('Turma:'),componente:tit('Componente:'),unidades,recuperacao};
 const w=window.open(AX+'/dashboard/notas/importar-sigeduc','axis_sigeduc');
 if(!w){alert('Áxis: o navegador bloqueou a nova aba. Permita pop-ups para o SIGEduc e clique de novo.');return}
 let n=0;const iv=setInterval(()=>{if(++n>300){clearInterval(iv);return}try{w.postMessage({tipo:${JSON.stringify(TIPO_MENSAGEM)},dados},AX)}catch(e){}},1000);

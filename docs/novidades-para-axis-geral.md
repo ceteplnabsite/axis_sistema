@@ -24,6 +24,32 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-10 · Importar a nota da recuperação do SIGEduc
+
+Situação: em teste (só dev).
+
+Regra da escola: o professor lança a recuperação no SIGEduc e não quer digitar de novo no Áxis.
+
+O que faz:
+- **Botão "Enviar ao Áxis"** (favorito): agora também lê a coluna "Rec. Final" da aba "Res. Final", na mesma tela das
+  unidades. Quem tem o botão antigo vê um aviso para instalar de novo.
+- **Tela de importação:** ganhou a seção "Recuperação", com a nota do Áxis × a do SIGEduc.
+- **Regra para salvar** (a mesma da tela de Recuperação):
+  - só quem está em recuperação, com todas as unidades lançadas;
+  - nunca no TCC;
+  - recuperação ≥ 5 vira Aprovado na Recuperação.
+- **Ordem ao salvar:** as unidades são salvas primeiro; depois o Áxis confere de novo quem está em recuperação e grava.
+  A auditoria marca a origem como `RECUPERACAO_SIGEDUC`.
+
+Código: `src/lib/sigeduc.ts` (botão e validação), `src/app/dashboard/notas/importar-sigeduc/*`,
+`src/app/api/notas/recuperacao/route.ts` (contexto).
+
+Banco: nada novo.
+
+Para o Áxis geral:
+- A integração com o sistema da rede (SIGEduc na Bahia) deve ser um "conector" por rede de ensino, com o mapeamento
+  dos campos (unidades, recuperação, resultado final).
+
 ## 2026-12-10 · Resultado do Conselho na consulta pública (/resultados)
 
 Situação: publicado (main 0785181). Coluna criada em produção; liberação para os alunos em 21/12/2026.

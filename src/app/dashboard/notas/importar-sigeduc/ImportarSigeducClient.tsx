@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, ArrowLeft, ArrowRightLeft, CheckCircle2, Download, Loader2, LogIn, LogOut, RefreshCw, Save, UserPlus, X } from "lucide-react"
-import { DIFERENCA_GRANDE, ORIGEM_SIGEDUC, TIPO_MENSAGEM, TIPO_RECEBIDO, casarNomes, codigoTurmaSigeduc, notaSigeduc, validarDadosSigeduc, type DadosSigeduc } from "@/lib/sigeduc"
+import { AlertTriangle, ArrowLeft, ArrowRightLeft, BookOpen, CheckCircle2, Download, Loader2, LogIn, LogOut, RefreshCw, Save, UserPlus, X } from "lucide-react"
+import { DIFERENCA_GRANDE, ORIGEM_SIGEDUC, TIPO_MENSAGEM, TIPO_RECEBIDO, casarNomes, codigoTurmaSigeduc, nomesDosDados, notaSigeduc, validarDadosSigeduc, type DadosSigeduc } from "@/lib/sigeduc"
+import { mediaDasUnidades, NOTA_MINIMA, semRecuperacao, unidadesFaltando } from "@/lib/conselho"
 import { alertasAbertos, aplicarMudancasTurma, desmarcarNotaAlterada, identificarEstudante, marcarNotaAlterada, notasAtuais, planejarMudancasTurma, procurarTurma, verificarMatricula, type AlunoAxis, type PlanoMudancas, type ResultadoMatricula, type TurmaCandidata } from "./actions"
 
 type Unid = '1' | '2' | '3'
@@ -15,7 +16,25 @@ type Linha = {
   grande?: boolean
 }
 
-const fmt = (v: number | null) => (v === null ? '—' : v.toFixed(1).replace('.', ','))
+/** Recuperação (coluna "Rec. Final" do SIGEduc) */
+type LinhaRec = {
+  chave: string; nome: string; matricula: string | null
+  axis: number | null; sigeduc: number
+  tipo: 'igual' | 'nova' | 'alterar' | 'nao_aplica' | 'nao_achado' | 'ambiguo'
+  motivo?: string
+}
+
+const fmt = (v: number | null) => (v === null ? '—' : v === -1 ? 'NR' : v.toFixed(1).replace('.', ','))
+
+/** Pode receber nota de recuperação? (mesma regra da tela de Recuperação; null = pode) */
+function motivoSemRecuperacao(disciplina: string, semestral: boolean, n: { nota1: number | null; nota2: number | null; nota3: number | null }, status: string | null) {
+  if (semRecuperacao(disciplina)) return 'TCC não tem recuperação'
+  if (status === 'DESISTENTE') return 'desistente no Áxis'
+  const falta = unidadesFaltando(n, semestral)
+  if (falta.length) return `falta a nota da ${falta.map(u => `${u}ª`).join(' e ')} unidade no Áxis`
+  if (mediaDasUnidades(n, semestral) >= NOTA_MINIMA) return 'aprovado(a) pelas unidades no Áxis'
+  return null
+}
 
 /** Aceita dados do SIGEduc; quando o próprio Áxis roda localmente (teste), aceita também páginas do localhost */
 const origemPermitida = (origem: string) =>
@@ -44,6 +63,7 @@ export default function ImportarSigeducClient() {
   const [aplicandoMud, setAplicandoMud] = useState(false)
   const [confirmMud, setConfirmMud] = useState(false)
   const [conferiLista, setConferiLista] = useState(false)
+  const [marcadasRec, setMarcadasRec] = useState<Set<string>>(new Set())
 
   // 1. Recebe a tabela do SIGEduc (enviada pelo botão "Enviar ao Áxis")
   useEffect(() => {
@@ -62,7 +82,7 @@ export default function ImportarSigeducClient() {
   useEffect(() => {
     if (!dados) return
     setCarregando(true); setErro(null); setSalvo(null)
-    const nomes = [...new Set(Object.values(dados.unidades).flatMap(l => (l ?? []).map(x => x.nome)))]
+    const nomes = nomesDosDados(dados)
     procurarTurma(nomes, dados.componente).then(r => {
       if ('erro' in r) { setErro(r.erro); return }
       setCandidatas(r.candidatas)
@@ -85,7 +105,7 @@ export default function ImportarSigeducClient() {
   // 3b. Mudanças de turma: o SIGEduc manda (quem não está na lista sai; quem está e vem de outra turma entra)
   const planejar = useCallback(() => {
     if (!dados || !disciplinaId) return
-    const nomes = [...new Set(Object.values(dados.unidades).flatMap(l => (l ?? []).map(x => x.nome)))]
+    const nomes = nomesDosDados(dados)
     setMudancas(null); setConferiLista(false)
     planejarMudancasTurma(disciplinaId, nomes).then(r => { if ('erro' in r) setErro(r.erro); else { setMudancas(r); setSairMarcados(new Set(r.sair.map(x => x.matricula))) } })
   }, [dados, disciplinaId])
@@ -127,8 +147,7 @@ export default function ImportarSigeducClient() {
     if (!dados || !axis) return null
     const unidadesAxis: Unid[] = axis.semestral ? ['1', '2'] : ['1', '2', '3']
     // ligação rígida: cada estudante do Áxis recebe no máximo um nome; dúvida nunca é aplicada
-    const todosNomes = Object.values(dados.unidades).flatMap(l => (l ?? []).map(x => x.nome))
-    const casamento = casarNomes(todosNomes, axis.alunos)
+    const casamento = casarNomes(nomesDosDados(dados), axis.alunos)
     const porMatricula = new Map(axis.alunos.map(a => [a.matricula, a]))
     const linhas: Linha[] = []
     const vistos = new Set<string>()
@@ -148,7 +167,7 @@ export default function ImportarSigeducClient() {
     }
     const foraDoSigeduc = axis.alunos.filter(a => !vistos.has(a.matricula))
     const ignoradas = (Object.keys(dados.unidades) as Unid[]).filter(u => !unidadesAxis.includes(u) && (dados.unidades[u] ?? []).some(l => l.nota))
-    return { linhas, unidadesAxis, foraDoSigeduc, ignoradas }
+    return { linhas, unidadesAxis, foraDoSigeduc, ignoradas, casamento }
   }, [dados, axis])
 
   // por padrão, todas as notas novas e alterações vêm marcadas
@@ -156,7 +175,12 @@ export default function ImportarSigeducClient() {
     // diferença grande NÃO vem marcada: a nota do Áxis fica até o professor decidir
     if (comparacao) setMarcadas(new Set(comparacao.linhas.filter(l => (l.tipo === 'nova' || l.tipo === 'alterar') && !l.grande).map(l => l.chave)))
     setEscolha({})
-  }, [comparacao])
+    // recuperação: tudo que veio do SIGEduc vem marcado (só vale para quem pode fazer recuperação)
+    setMarcadasRec(new Set((dados?.recuperacao ?? []).filter(l => notaSigeduc(l.nota) !== null).map(l => {
+      const c = comparacao?.casamento.get(l.nome)
+      return c && !('ambiguo' in c) ? `r|${c.matricula}` : ''
+    }).filter(Boolean)))
+  }, [comparacao, dados])
 
   const numeroDigitado = (t?: string) => {
     const v = Number((t ?? '').trim().replace(',', '.'))
@@ -174,10 +198,41 @@ export default function ImportarSigeducClient() {
     return marcadas.has(l.chave) && l.sigeduc !== null ? l.sigeduc : null
   }
 
+  /** notas das unidades como ficarão depois de salvar o que está marcado (para saber quem vai para a recuperação) */
+  const unidadesDepois = (a: AlunoAxis) => {
+    const n = { nota1: a.n1, nota2: a.n2, nota3: a.n3 }
+    for (const l of comparacao?.linhas ?? []) {
+      if (l.matricula !== a.matricula) continue
+      const v = valorASalvar(l)
+      if (v !== null) n[`nota${l.unidade}` as 'nota1' | 'nota2' | 'nota3'] = v
+    }
+    return n
+  }
+
+  // 4b. Recuperação: "Rec. Final" do SIGEduc × nota de recuperação do Áxis
+  const linhasRec: LinhaRec[] = (() => {
+    if (!dados?.recuperacao || !axis || !comparacao) return []
+    const porMatricula = new Map(axis.alunos.map(a => [a.matricula, a]))
+    const out: LinhaRec[] = []
+    for (const l of dados.recuperacao) {
+      const sig = notaSigeduc(l.nota)
+      if (sig === null) continue
+      const c = comparacao.casamento.get(l.nome)
+      if (!c || 'ambiguo' in c) { out.push({ chave: `r|${l.nome}`, nome: l.nome, matricula: null, axis: null, sigeduc: sig, tipo: c ? 'ambiguo' : 'nao_achado' }); continue }
+      const a = porMatricula.get(c.matricula)!
+      const motivo = motivoSemRecuperacao(axis.disciplina, axis.semestral, unidadesDepois(a), a.status)
+      const tipo: LinhaRec['tipo'] = motivo ? 'nao_aplica' : a.rec === null ? 'nova' : Math.abs(a.rec - sig) < 0.05 ? 'igual' : 'alterar'
+      out.push({ chave: `r|${a.matricula}`, nome: a.nome, matricula: a.matricula, axis: a.rec, sigeduc: sig, tipo, motivo: motivo ?? undefined })
+    }
+    return out
+  })()
+  const recASalvar = linhasRec.filter(l => (l.tipo === 'nova' || l.tipo === 'alterar') && marcadasRec.has(l.chave))
+
   const aplicar = async () => {
     if (!comparacao || !axis) return
     setSalvando(true); setErro(null)
     const mudancas = comparacao.linhas.filter(l => valorASalvar(l) !== null).map(l => ({ ...l, sigeduc: valorASalvar(l) }))
+    const recs = recASalvar
     const porAluno = new Map<string, AlunoAxis>(axis.alunos.map(a => [a.matricula, a]))
     const linhasApi = [...new Set(mudancas.map(m => m.matricula!))].map(mat => {
       const a = porAluno.get(mat)!
@@ -189,10 +244,34 @@ export default function ImportarSigeducClient() {
         isDesistente: false, isDesistenteUnid1: a.inf1, isDesistenteUnid2: a.inf2, isDesistenteUnid3: a.inf3 }
     })
     try {
-      const r = await fetch('/api/notas/lancar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notas: linhasApi, contexto: 'SIGEDUC' }) })
-      const body = await r.json().catch(() => ({}))
-      if (!r.ok) { setErro(body.message || 'Não foi possível salvar. Nada foi alterado.'); return }
-      setSalvo(`${mudancas.length} nota${mudancas.length > 1 ? 's' : ''} de ${linhasApi.length} estudante${linhasApi.length > 1 ? 's' : ''} salva${mudancas.length > 1 ? 's' : ''} em ${axis.disciplina} (${axis.turma}).`)
+      const partes: string[] = []
+      if (linhasApi.length) {
+        const r = await fetch('/api/notas/lancar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notas: linhasApi, contexto: 'SIGEDUC' }) })
+        const body = await r.json().catch(() => ({}))
+        if (!r.ok) { setErro(body.message || 'Não foi possível salvar. Nada foi alterado.'); return }
+        partes.push(`${mudancas.length} nota${mudancas.length > 1 ? 's' : ''} de unidade de ${linhasApi.length} estudante${linhasApi.length > 1 ? 's' : ''}`)
+      }
+      if (recs.length) {
+        // depois das unidades: confere de novo no Áxis quem está mesmo em recuperação (a média pode ter mudado)
+        const atual = await notasAtuais(disciplinaId)
+        if ('erro' in atual) { setErro(`${partes.length ? 'As notas das unidades foram salvas, mas ' : ''}não foi possível conferir a recuperação: ${atual.erro}`); return }
+        const porMat = new Map(atual.alunos.map(a => [a.matricula, a]))
+        const enviar: { notaId: string; notaRecuperacao: number }[] = []
+        let fora = 0
+        for (const l of recs) {
+          const a = porMat.get(l.matricula!)
+          if (!a?.notaId || a.status === 'APROVADO' || motivoSemRecuperacao(atual.disciplina, atual.semestral, { nota1: a.n1, nota2: a.n2, nota3: a.n3 }, a.status)) { fora++; continue }
+          enviar.push({ notaId: a.notaId, notaRecuperacao: l.sigeduc })
+        }
+        if (enviar.length) {
+          const r = await fetch('/api/notas/recuperacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notas: enviar, contexto: 'SIGEDUC' }) })
+          const body = await r.json().catch(() => ({}))
+          if (!r.ok) { setErro(`${partes.length ? 'As notas das unidades foram salvas, mas a recuperação não: ' : ''}${body.message || 'não foi possível salvar a recuperação.'}`); carregarNotas(disciplinaId); return }
+          partes.push(`${enviar.length} nota${enviar.length > 1 ? 's' : ''} de recuperação`)
+        }
+        if (fora) partes.push(`${fora} de recuperação não ${fora > 1 ? 'foram salvas' : 'foi salva'} (o aluno não está em recuperação no Áxis)`)
+      }
+      setSalvo(`Salvo em ${axis.disciplina} (${axis.turma}): ${partes.join('; ')}.`)
       setConfirmando(false)
       carregarNotas(disciplinaId)
     } finally { setSalvando(false) }
@@ -203,7 +282,7 @@ export default function ImportarSigeducClient() {
     const c = (t: Linha['tipo']) => ls.filter(l => l.tipo === t).length
     return { total: ls.length, igual: c('igual'), nova: c('nova'), alterar: c('alterar'), vazia: c('vazia'), nao: c('nao_achado') + c('ambiguo') }
   }
-  const qtdMarcadas = comparacao?.linhas.filter(l => valorASalvar(l) !== null).length ?? 0
+  const qtdMarcadas = (comparacao?.linhas.filter(l => valorASalvar(l) !== null).length ?? 0) + recASalvar.length
   const grandes = comparacao?.linhas.filter(l => l.grande) ?? []
 
   const marcarAlterada = async (l: Linha) => {
@@ -261,6 +340,7 @@ export default function ImportarSigeducClient() {
               <p className="text-sm text-slate-600">{dados.componente}</p>
               <p className="text-xs text-slate-500 mt-1">
                 Unidades na página: {(Object.keys(dados.unidades) as Unid[]).map(u => `${u}ª (${(dados.unidades[u] ?? []).filter(l => l.nota).length} notas)`).join(' · ')}
+                {dados.recuperacao && <> · Recuperação ({dados.recuperacao.filter(l => l.nota).length} notas)</>}
               </p>
             </div>
             <div className="space-y-3">
@@ -471,6 +551,62 @@ export default function ImportarSigeducClient() {
                 </section>
               )
             })}
+
+            <section className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
+              <div className="px-5 py-3 border-b border-indigo-100 bg-indigo-50/60 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-slate-900 flex items-center gap-2"><BookOpen size={17} className="text-indigo-600" /> Recuperação <span className="text-xs font-normal text-slate-500">(&ldquo;Rec. Final&rdquo; do SIGEduc)</span></h2>
+                {dados?.recuperacao && linhasRec.length > 0 && (
+                  <p className="text-xs text-slate-500">
+                    {linhasRec.filter(l => l.tipo === 'igual').length} iguais · <b className="text-indigo-700">{linhasRec.filter(l => l.tipo === 'nova').length} novas</b> · <b className="text-orange-700">{linhasRec.filter(l => l.tipo === 'alterar').length} diferentes</b>
+                    {linhasRec.some(l => l.tipo === 'nao_aplica') && <> · {linhasRec.filter(l => l.tipo === 'nao_aplica').length} não se aplicam</>}
+                  </p>
+                )}
+              </div>
+              {!dados?.recuperacao ? (
+                <p className="px-5 py-4 text-sm text-amber-800 bg-amber-50 flex items-start gap-2">
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                  <span>O seu botão &ldquo;Enviar ao Áxis&rdquo; é da versão antiga e não lê a recuperação. <Link href="/dashboard/notas/importar-sigeduc/instalar" className="underline font-medium">Instale o botão de novo</Link> (arraste para a barra de favoritos, no lugar do antigo) e clique nele outra vez no SIGEduc.</span>
+                </p>
+              ) : !linhasRec.length ? (
+                <p className="px-5 py-4 text-sm text-slate-500">Nenhuma nota de recuperação preenchida na página do SIGEduc.</p>
+              ) : (() => {
+                const visiveis = linhasRec.filter(l => mostrarTodas || l.tipo !== 'igual')
+                return visiveis.length ? (
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                      <tr><th className="w-10" /><th className="text-left px-3 py-2">Estudante</th><th className="px-3 py-2 w-24">Áxis</th><th className="px-3 py-2 w-24">SIGEduc</th><th className="text-left px-3 py-2 w-64">Situação</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visiveis.map(l => {
+                        const pode = (l.tipo === 'nova' || l.tipo === 'alterar') && !axis.encerrada
+                        return (
+                          <tr key={l.chave} className={l.tipo === 'alterar' ? 'bg-orange-50/40' : l.tipo === 'nao_aplica' ? 'bg-slate-50/60' : ''}>
+                            <td className="text-center">{pode && <input type="checkbox" checked={marcadasRec.has(l.chave)} aria-label={`Aplicar recuperação de ${l.nome}`}
+                              onChange={e => setMarcadasRec(s => { const n = new Set(s); if (e.target.checked) n.add(l.chave); else n.delete(l.chave); return n })} className="rounded" />}</td>
+                            <td className="px-3 py-2 text-slate-800">{l.nome}</td>
+                            <td className="px-3 py-2 text-center tabular-nums text-slate-600">{l.matricula ? fmt(l.axis) : ''}</td>
+                            <td className="px-3 py-2 text-center tabular-nums font-semibold text-slate-900">{fmt(l.sigeduc)}</td>
+                            <td className="px-3 py-2 text-xs">
+                              {l.tipo === 'igual' && <span className="text-slate-500">igual</span>}
+                              {l.tipo === 'nova' && <span className="text-indigo-700 font-medium">nota nova{l.sigeduc >= NOTA_MINIMA ? ' (aprova na recuperação)' : ''}</span>}
+                              {l.tipo === 'alterar' && <span className="text-orange-700 font-medium">vai alterar {fmt(l.axis)} → {fmt(l.sigeduc)}</span>}
+                              {l.tipo === 'nao_aplica' && <span className="text-slate-500">não será salva: {l.motivo}</span>}
+                              {l.tipo === 'nao_achado' && <span className="text-rose-700 font-medium">não encontrado nesta turma do Áxis</span>}
+                              {l.tipo === 'ambiguo' && <span className="text-rose-700 font-medium">nome repetido ou parecido: confira à mão (não será aplicado)</span>}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                ) : <p className="px-5 py-4 text-sm text-emerald-700 flex items-center gap-2"><CheckCircle2 size={16} /> Recuperação igual ao Áxis.</p>
+              })()}
+              {dados?.recuperacao && linhasRec.length > 0 && (
+                <p className="px-5 py-2.5 border-t border-slate-100 text-xs text-slate-500">
+                  Recuperação 5 ou mais aprova (Aprovado na Recuperação). Abaixo de 5, a decisão fica com o Conselho. As notas das unidades marcadas acima são salvas antes.
+                </p>
+              )}
+            </section>
 
             {comparacao.foraDoSigeduc.length > 0 && (
               <p className="text-sm text-slate-600 bg-white border border-slate-200 rounded-xl px-4 py-3">
