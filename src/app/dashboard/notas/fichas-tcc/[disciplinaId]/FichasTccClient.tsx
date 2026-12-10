@@ -9,7 +9,10 @@ import { CRITERIOS_TCC, notaFinal, notaPonderada } from "@/lib/ficha-tcc"
 export type AlunoFicha = { matricula: string; nome: string; nota: number; criterios: number[] }
 export type AlunoFora = { nome: string; motivo: string }
 
-type Salvo = { data: string; titulos: Record<string, string>; orientadores: Record<string, string>; excluidos: string[] }
+type Salvo = { data: string; tituloPadrao: string; titulos: Record<string, string>; orientadores: Record<string, string>; excluidos: string[] }
+
+/** Tema genérico: o TCC do 3º ano reúne as atividades práticas do ano. O professor troca o padrão ou o de cada aluno. */
+const TITULO_GENERICO = 'RELATÓRIO DE ATIVIDADES PRÁTICAS PROFISSIONAIS'
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const fmt = (n: number) => n.toFixed(1).replace('.', ',')
@@ -23,7 +26,7 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
   aprovados: AlunoFicha[]; fora: AlunoFora[]
 }) {
   const chave = `fichas-tcc:${disciplinaId}`
-  const [s, setS] = useState<Salvo>({ data: '', titulos: {}, orientadores: {}, excluidos: [] })
+  const [s, setS] = useState<Salvo>({ data: '', tituloPadrao: TITULO_GENERICO, titulos: {}, orientadores: {}, excluidos: [] })
   const [carregado, setCarregado] = useState(false)
   // só no navegador (no servidor não há localStorage e a hidratação quebraria)
   useEffect(() => {
@@ -36,6 +39,8 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
   const excluidos = useMemo(() => new Set(s.excluidos), [s.excluidos])
   const imprimir = aprovados.filter(a => !excluidos.has(a.matricula))
   const orientador = (m: string) => s.orientadores[m] ?? orientadorPadrao
+  // título próprio do aluno; vazio = o título padrão
+  const titulo = (m: string) => (s.titulos[m] ?? '').trim() || s.tituloPadrao.trim()
 
   const alternar = (m: string) => setS(x => ({ ...x, excluidos: excluidos.has(m) ? x.excluidos.filter(y => y !== m) : [...x.excluidos, m] }))
   const mudar = (campo: 'titulos' | 'orientadores', m: string, v: string) => setS(x => ({ ...x, [campo]: { ...x[campo], [m]: v } }))
@@ -85,11 +90,18 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
           </p>
         </div>
 
-        <label className="block max-w-xs text-sm text-slate-600">Data da apresentação
-          <input type="date" value={s.data} onChange={e => setS(x => ({ ...x, data: e.target.value }))}
-            className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800" />
-          <span className="text-xs text-slate-400">Em branco, sai uma linha para preencher à mão.</span>
-        </label>
+        <div className="grid md:grid-cols-[1fr_16rem] gap-4">
+          <label className="block text-sm text-slate-600">Título padrão (vale para todos)
+            <input value={s.tituloPadrao} onChange={e => setS(x => ({ ...x, tituloPadrao: e.target.value }))} placeholder="Título do TCC"
+              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800" />
+            <span className="text-xs text-slate-400">Quem tiver outro título, preencha na linha do aluno. Em branco, sai uma linha para escrever à mão.</span>
+          </label>
+          <label className="block text-sm text-slate-600">Data da apresentação
+            <input type="date" value={s.data} onChange={e => setS(x => ({ ...x, data: e.target.value }))}
+              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800" />
+            <span className="text-xs text-slate-400">Em branco, sai uma linha para preencher à mão.</span>
+          </label>
+        </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <table className="w-full text-sm">
@@ -109,7 +121,7 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
                     <td className="p-3">
                       <span className="font-semibold text-slate-800">{fmt(a.nota)}</span>
                     </td>
-                    <td className="p-3"><input value={s.titulos[a.matricula] ?? ''} onChange={e => mudar('titulos', a.matricula, e.target.value)} placeholder="Título do trabalho"
+                    <td className="p-3"><input value={s.titulos[a.matricula] ?? ''} onChange={e => mudar('titulos', a.matricula, e.target.value)} placeholder={s.tituloPadrao.trim() ? `Padrão: ${s.tituloPadrao}` : 'Título do trabalho'}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-200" /></td>
                     <td className="p-3"><input value={orientador(a.matricula)} onChange={e => mudar('orientadores', a.matricula, e.target.value)}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-200" /></td>
@@ -131,7 +143,7 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
 
       {/* ───────── Impressão: uma ficha por página ───────── */}
       <div className="print-only bg-white text-black">
-        {imprimir.map(a => <Ficha key={a.matricula} aluno={a} curso={curso} titulo={s.titulos[a.matricula] ?? ''} orientador={orientador(a.matricula)} data={s.data} />)}
+        {imprimir.map(a => <Ficha key={a.matricula} aluno={a} curso={curso} titulo={titulo(a.matricula)} orientador={orientador(a.matricula)} data={s.data} />)}
       </div>
     </>
   )
