@@ -296,6 +296,7 @@ model Estudante {
   portalAccess   User[]         @relation("UserEstudante")
   ocorrencias    Ocorrencia[]   @relation("OcorrenciaEstudantes")
   alertasSigeduc AlertaNotaSigeduc[]
+  fichasTcc      FichaTccAluno[]
 
   @@index([nome])
   @@index([turmaId])
@@ -337,6 +338,8 @@ model Disciplina {
   usuariosPermitidos User[]            @relation("DisciplinaUsuarios")
   questoes           Questao[]         @relation("QuestaoDisciplinas")
   alertasSigeduc     AlertaNotaSigeduc[]
+  fichaTccTurma      FichaTccTurma?
+  fichasTcc          FichaTccAluno[]
   @@index([turmaId])
   @@map("disciplinas")
 }
@@ -677,4 +680,35 @@ model AlertaNotaSigeduc {
   @@index([disciplinaId])
   @@index([estudanteId])
   @@map("alertas_nota_sigeduc")
+}
+
+/// Fichas de Avaliação do TCC (3º ano): o que o professor digita, por disciplina (turma).
+model FichaTccTurma {
+  disciplinaId     String     @id @map("disciplina_id")
+  /// null = título genérico do sistema; "" = sai linha em branco para escrever à mão
+  tituloPadrao     String?    @map("titulo_padrao")
+  /// AAAA-MM-DD
+  dataApresentacao String?    @map("data_apresentacao")
+  atualizadoEm     DateTime   @updatedAt @map("atualizado_em")
+  atualizadoPorId  String?    @map("atualizado_por_id")
+  disciplina       Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
+
+  @@map("fichas_tcc_turma")
+}
+
+/// Ficha de um aluno: título próprio (null = o padrão), orientador (null = professor da disciplina) e se sai na impressão.
+model FichaTccAluno {
+  id              String     @id @default(cuid())
+  disciplinaId    String     @map("disciplina_id")
+  estudanteId     String     @map("estudante_id")
+  titulo          String?
+  orientador      String?
+  excluido        Boolean    @default(false)
+  atualizadoEm    DateTime   @updatedAt @map("atualizado_em")
+  atualizadoPorId String?    @map("atualizado_por_id")
+  disciplina      Disciplina @relation(fields: [disciplinaId], references: [id], onDelete: Cascade)
+  estudante       Estudante  @relation(fields: [estudanteId], references: [matricula], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([disciplinaId, estudanteId])
+  @@map("fichas_tcc_aluno")
 }

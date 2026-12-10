@@ -10,6 +10,9 @@ export const CRITERIOS_TCC = [
   { nome: 'Domínio do conteúdo', peso: 2 },
 ] as const
 
+/** Tema genérico: o TCC do 3º ano reúne as atividades práticas do ano. O professor troca o padrão ou o de cada aluno. */
+export const TITULO_GENERICO_TCC = 'RELATÓRIO DE ATIVIDADES PRÁTICAS PROFISSIONAIS'
+
 const PESOS = CRITERIOS_TCC.map(c => c.peso)
 const SOMA_PESOS = PESOS.reduce((a, b) => a + b, 0)   // 10
 

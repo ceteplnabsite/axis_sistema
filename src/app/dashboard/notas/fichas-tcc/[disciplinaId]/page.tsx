@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma"
 import { canGradeDisciplina } from "@/lib/permissions"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
 import { isTurmaSemestral, mediaDasUnidades, NOTA_MINIMA } from "@/lib/conselho"
-import { distribuirMedia, ehTccDoTerceiroAno } from "@/lib/ficha-tcc"
+import { distribuirMedia, ehTccDoTerceiroAno, TITULO_GENERICO_TCC } from "@/lib/ficha-tcc"
 import FichasTccClient, { type AlunoFicha, type AlunoFora } from "./FichasTccClient"
 
 export const metadata = { title: 'Áxis - Fichas do TCC' }
@@ -55,6 +55,18 @@ export default async function FichasTccPage({ params }: { params: Promise<{ disc
   }
 
   const professores = disciplina.usuariosPermitidos.map(u => u.name || u.username)
+  // o que já foi digitado (fica no sistema: aparece em qualquer computador, para o professor e para a Direção)
+  const [fichaTurma, fichasAlunos] = await Promise.all([
+    prisma.fichaTccTurma.findUnique({ where: { disciplinaId } }),
+    prisma.fichaTccAluno.findMany({ where: { disciplinaId } }),
+  ])
+  const salvo = {
+    tituloPadrao: fichaTurma?.tituloPadrao ?? TITULO_GENERICO_TCC,
+    data: fichaTurma?.dataApresentacao ?? '',
+    titulos: Object.fromEntries(fichasAlunos.filter(f => f.titulo).map(f => [f.estudanteId, f.titulo!])),
+    orientadores: Object.fromEntries(fichasAlunos.filter(f => f.orientador).map(f => [f.estudanteId, f.orientador!])),
+    excluidos: fichasAlunos.filter(f => f.excluido).map(f => f.estudanteId),
+  }
   return (
     <FichasTccClient
       disciplinaId={disciplina.id}
@@ -64,6 +76,7 @@ export default async function FichasTccPage({ params }: { params: Promise<{ disc
       orientadorPadrao={professores[0] ?? ''}
       aprovados={aprovados}
       fora={fora}
+      salvo={salvo}
     />
   )
 }

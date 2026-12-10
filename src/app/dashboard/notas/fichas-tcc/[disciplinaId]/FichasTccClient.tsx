@@ -1,18 +1,16 @@
 "use client"
 // Tela + impressão das Fichas de Avaliação do TCC. O professor confere, preenche título/orientador/data e imprime.
-// Título, orientador e data ficam guardados só neste navegador (localStorage), por disciplina.
-import { useEffect, useMemo, useState } from "react"
+// O que o professor digita fica salvo no sistema (fichas_tcc_turma / fichas_tcc_aluno) ao sair do campo.
+import { useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, Printer, FileText, Info } from "lucide-react"
+import { ArrowLeft, Printer, FileText, Info, Check, Loader2, AlertTriangle } from "lucide-react"
 import { CRITERIOS_TCC, notaFinal, notaPonderada } from "@/lib/ficha-tcc"
+import { salvarFichaAluno, salvarFichaTurma } from "./actions"
 
 export type AlunoFicha = { matricula: string; nome: string; nota: number; criterios: number[] }
 export type AlunoFora = { nome: string; motivo: string }
 
-type Salvo = { data: string; tituloPadrao: string; titulos: Record<string, string>; orientadores: Record<string, string>; excluidos: string[] }
-
-/** Tema genérico: o TCC do 3º ano reúne as atividades práticas do ano. O professor troca o padrão ou o de cada aluno. */
-const TITULO_GENERICO = 'RELATÓRIO DE ATIVIDADES PRÁTICAS PROFISSIONAIS'
+export type Salvo = { data: string; tituloPadrao: string; titulos: Record<string, string>; orientadores: Record<string, string>; excluidos: string[] }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const fmt = (n: number) => n.toFixed(1).replace('.', ',')
@@ -21,20 +19,19 @@ function dataPorExtenso(iso: string) {
   return m ? `${m[3]} de ${MESES[Number(m[2]) - 1]} de ${m[1]}` : '____ de ______________ de ______'
 }
 
-export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curso, orientadorPadrao, aprovados, fora }: {
+export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curso, orientadorPadrao, aprovados, fora, salvo }: {
   disciplinaId: string; turmaId: string; turmaNome: string; curso: string; orientadorPadrao: string
-  aprovados: AlunoFicha[]; fora: AlunoFora[]
+  aprovados: AlunoFicha[]; fora: AlunoFora[]; salvo: Salvo
 }) {
-  const chave = `fichas-tcc:${disciplinaId}`
-  const [s, setS] = useState<Salvo>({ data: '', tituloPadrao: TITULO_GENERICO, titulos: {}, orientadores: {}, excluidos: [] })
-  const [carregado, setCarregado] = useState(false)
-  // só no navegador (no servidor não há localStorage e a hidratação quebraria)
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    try { const b = localStorage.getItem(chave); if (b) setS(x => ({ ...x, ...JSON.parse(b) })) } catch { /* ignora */ }
-    setCarregado(true)
-  }, [chave])
-  useEffect(() => { if (carregado) try { localStorage.setItem(chave, JSON.stringify(s)) } catch { /* ignora */ } }, [s, carregado, chave])
+  const [s, setS] = useState<Salvo>(salvo)
+  const [gravando, setGravando] = useState<'ok' | 'salvando' | 'erro' | null>(null)
+  const [erro, setErro] = useState('')
+  // grava no sistema (chamado ao sair do campo / ao marcar)
+  const gravar = async (fn: () => Promise<unknown>) => {
+    setGravando('salvando')
+    try { await fn(); setGravando('ok') } catch (e) { setGravando('erro'); setErro(e instanceof Error ? e.message : 'Não foi possível salvar') }
+  }
+  const gravarAluno = (m: string, dados: Parameters<typeof salvarFichaAluno>[2]) => gravar(() => salvarFichaAluno(disciplinaId, m, dados))
 
   const excluidos = useMemo(() => new Set(s.excluidos), [s.excluidos])
   const imprimir = aprovados.filter(a => !excluidos.has(a.matricula))
@@ -42,7 +39,11 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
   // título próprio do aluno; vazio = o título padrão
   const titulo = (m: string) => (s.titulos[m] ?? '').trim() || s.tituloPadrao.trim()
 
-  const alternar = (m: string) => setS(x => ({ ...x, excluidos: excluidos.has(m) ? x.excluidos.filter(y => y !== m) : [...x.excluidos, m] }))
+  const alternar = (m: string) => {
+    const tirar = !excluidos.has(m)
+    setS(x => ({ ...x, excluidos: tirar ? [...x.excluidos, m] : x.excluidos.filter(y => y !== m) }))
+    gravarAluno(m, { excluido: tirar })
+  }
   const mudar = (campo: 'titulos' | 'orientadores', m: string, v: string) => setS(x => ({ ...x, [campo]: { ...x[campo], [m]: v } }))
 
   const doImprimir = () => {
@@ -75,10 +76,17 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
               <p className="text-slate-600">Turma {turmaNome}{curso ? ` · ${curso}` : ''}</p>
             </div>
           </div>
+          <div className="flex items-center gap-3">
+          <span className="text-xs text-slate-500 flex items-center gap-1" aria-live="polite">
+            {gravando === 'salvando' && <><Loader2 size={14} className="animate-spin" />Salvando…</>}
+            {gravando === 'ok' && <><Check size={14} className="text-emerald-600" />Salvo no sistema</>}
+            {gravando === 'erro' && <span className="text-rose-600 flex items-center gap-1"><AlertTriangle size={14} />{erro}</span>}
+          </span>
           <button onClick={doImprimir} disabled={!imprimir.length}
             className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-xl font-semibold disabled:opacity-40">
             <Printer size={18} />Imprimir {imprimir.length} ficha{imprimir.length === 1 ? '' : 's'}
           </button>
+          </div>
         </div>
 
         <div className="flex gap-2 text-sm text-slate-600 bg-indigo-50 border border-indigo-100 rounded-xl p-3">
@@ -86,18 +94,19 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
           <p>
             Sai uma ficha para cada aluno <b>aprovado</b> no TCC. A média do aluno é distribuída nos critérios da ficha
             e a nota final da ficha é <b>igual à média</b>. TCC não tem recuperação: média abaixo de 5,0 vai ao Conselho em Dependência.
-            Preencha o título e confira o orientador; isso fica guardado neste computador. Desmarque quem não deve sair.
+            Confira o título e o orientador; o que você digitar fica salvo no sistema. Desmarque quem não deve sair.
           </p>
         </div>
 
         <div className="grid md:grid-cols-[1fr_16rem] gap-4">
           <label className="block text-sm text-slate-600">Título padrão (vale para todos)
             <input value={s.tituloPadrao} onChange={e => setS(x => ({ ...x, tituloPadrao: e.target.value }))} placeholder="Título do TCC"
+              onBlur={e => gravar(() => salvarFichaTurma(disciplinaId, { tituloPadrao: e.target.value }))}
               className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800" />
             <span className="text-xs text-slate-400">Quem tiver outro título, preencha na linha do aluno. Em branco, sai uma linha para escrever à mão.</span>
           </label>
           <label className="block text-sm text-slate-600">Data da apresentação
-            <input type="date" value={s.data} onChange={e => setS(x => ({ ...x, data: e.target.value }))}
+            <input type="date" value={s.data} onChange={e => { const v = e.target.value; setS(x => ({ ...x, data: v })); gravar(() => salvarFichaTurma(disciplinaId, { dataApresentacao: v })) }}
               className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800" />
             <span className="text-xs text-slate-400">Em branco, sai uma linha para preencher à mão.</span>
           </label>
@@ -121,9 +130,11 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
                     <td className="p-3">
                       <span className="font-semibold text-slate-800">{fmt(a.nota)}</span>
                     </td>
-                    <td className="p-3"><input value={s.titulos[a.matricula] ?? ''} onChange={e => mudar('titulos', a.matricula, e.target.value)} placeholder={s.tituloPadrao.trim() ? `Padrão: ${s.tituloPadrao}` : 'Título do trabalho'}
+                    <td className="p-3"><input value={s.titulos[a.matricula] ?? ''} onChange={e => mudar('titulos', a.matricula, e.target.value)}
+                      onBlur={e => gravarAluno(a.matricula, { titulo: e.target.value })} placeholder={s.tituloPadrao.trim() ? `Padrão: ${s.tituloPadrao}` : 'Título do trabalho'}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-200" /></td>
                     <td className="p-3"><input value={orientador(a.matricula)} onChange={e => mudar('orientadores', a.matricula, e.target.value)}
+                      onBlur={e => gravarAluno(a.matricula, { orientador: e.target.value.trim() === orientadorPadrao ? null : e.target.value })}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-200" /></td>
                   </tr>
                 )
