@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import AssuntoRecuperacaoCard from "./AssuntoRecuperacaoCard"
 import { mediaExata } from "@/lib/conselho"
+import { ehTccDoTerceiroAno } from "@/lib/ficha-tcc"
 import Link from "next/link"
 import { 
   ArrowLeft, 
@@ -60,6 +61,7 @@ export default function LancarNotasTurmaClient({
   turmaId,
   turmaNome,
   modalidade,
+  serie,
   turmaEncerrada = false,
   disciplinas,
   estudantes
@@ -67,6 +69,7 @@ export default function LancarNotasTurmaClient({
   turmaId: string
   turmaNome: string
   modalidade?: string | null
+  serie?: string | null
   turmaEncerrada?: boolean
   disciplinas: Disciplina[]
   estudantes: Estudante[]
@@ -233,6 +236,16 @@ export default function LancarNotasTurmaClient({
             </div>
 
             <div className="flex items-center gap-3">
+              {disciplinaSelecionada && selectedDiscName && ehTccDoTerceiroAno(selectedDiscName, serie) && (
+                <Link
+                  href={`/dashboard/notas/fichas-tcc/${disciplinaSelecionada}`}
+                  className="flex items-center gap-2 bg-indigo-50 text-indigo-700 px-4 py-2.5 rounded-xl font-bold border border-indigo-200 hover:bg-indigo-100 transition-all text-xs active:scale-95 shadow-sm"
+                  title="Gerar as Fichas de Avaliação do TCC dos alunos aprovados"
+                >
+                  <FileText size={16} />
+                  <span className="hidden md:inline">FICHAS DO TCC</span>
+                </Link>
+              )}
               {disciplinaSelecionada && (
                 <a
                   href={`/api/relatorio/turma/${turmaId}/disciplina/${disciplinaSelecionada}/pdf`}
