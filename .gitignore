@@ -45,3 +45,34 @@ next-env.d.ts
 # dados locais (horarios, planilhas) - nao versionar
 /dados/
 hardware/leitor-biometrico/**/segredos.h
+
+# Só sistema e código vão para o git (o repositório é público).
+# Vídeos, gravações e áudios
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.mkv
+*.avi
+*.mp3
+*.wav
+*.m4a
+# Relatórios, planilhas, documentos e logs gerados (calibração, testes, notas...)
+*.pdf
+*.csv
+*.xlsx
+*.xls
+*.docx
+*.doc
+*.log
+*calibra*
+!src/**/*calibra*
+# Imagens só as do sistema (public/); prints e fotos ficam de fora
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.heic
+!/public/**
+.DS_Store
