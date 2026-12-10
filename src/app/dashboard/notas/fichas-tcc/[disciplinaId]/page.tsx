@@ -1,11 +1,13 @@
 // Fichas de Avaliação do TCC (3º ano): uma ficha por aluno aprovado, com a média distribuída nos critérios.
+// Regra da escola: TCC NÃO tem recuperação. Aprovado = média das unidades ≥ 5; abaixo disso o aluno vai ao
+// Conselho já em Dependência no TCC (não sai ficha).
 // Acesso: professor vinculado à disciplina, Direção e admin.
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { canGradeDisciplina } from "@/lib/permissions"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
-import { aprovadoNaRecuperacao, isTurmaSemestral, mediaDasUnidades, NOTA_MINIMA } from "@/lib/conselho"
+import { isTurmaSemestral, mediaDasUnidades, NOTA_MINIMA } from "@/lib/conselho"
 import { distribuirMedia, ehTccDoTerceiroAno } from "@/lib/ficha-tcc"
 import FichasTccClient, { type AlunoFicha, type AlunoFora } from "./FichasTccClient"
 
@@ -35,7 +37,7 @@ export default async function FichasTccPage({ params }: { params: Promise<{ disc
       matricula: true, nome: true,
       notas: {
         where: { disciplinaId },
-        select: { nota1: true, nota2: true, nota3: true, notaRecuperacao: true, status: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true },
+        select: { nota1: true, nota2: true, nota3: true, status: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true },
       },
     },
     orderBy: { nome: 'asc' },
@@ -48,14 +50,8 @@ export default async function FichasTccPage({ params }: { params: Promise<{ disc
     if (!n) { fora.push({ nome: e.nome, motivo: 'sem notas lançadas' }); continue }
     if (n.status === 'DESISTENTE') { fora.push({ nome: e.nome, motivo: 'desistente' }); continue }
     const media = mediaDasUnidades(n, semestral)
-    let nota: number | null = null, origem: AlunoFicha['origem'] = 'MEDIA'
-    if (media >= NOTA_MINIMA) nota = media
-    else if (aprovadoNaRecuperacao(n.notaRecuperacao)) { nota = Math.round(n.notaRecuperacao! * 10) / 10; origem = 'RECUPERACAO' }
-    if (nota === null) {
-      fora.push({ nome: e.nome, motivo: n.status === 'APROVADO_CONSELHO' ? `aprovado pelo Conselho (média ${media.toFixed(1).replace('.', ',')})` : `média ${media.toFixed(1).replace('.', ',')}${n.notaRecuperacao !== null && n.notaRecuperacao >= 0 ? `, recuperação ${n.notaRecuperacao.toFixed(1).replace('.', ',')}` : ''}` })
-      continue
-    }
-    aprovados.push({ matricula: e.matricula, nome: e.nome, nota, origem, criterios: distribuirMedia(nota, `${disciplinaId}:${e.matricula}`) })
+    if (media < NOTA_MINIMA) { fora.push({ nome: e.nome, motivo: `média ${media.toFixed(1).replace('.', ',')}: vai ao Conselho em Dependência no TCC (TCC não tem recuperação)` }); continue }
+    aprovados.push({ matricula: e.matricula, nome: e.nome, nota: media, criterios: distribuirMedia(media, `${disciplinaId}:${e.matricula}`) })
   }
 
   const professores = disciplina.usuariosPermitidos.map(u => u.name || u.username)
