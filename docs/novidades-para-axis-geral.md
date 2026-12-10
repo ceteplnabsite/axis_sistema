@@ -36,7 +36,12 @@ O que faz:
 - Mostra em cada disciplina as unidades, a média e a nota da recuperação (ou "NR", não realizou).
 - Também mostra o resultado: AP (média), AR (recuperação ≥ 5), AC (Conselho), DP (dependência), CO (conservado),
   RC (ainda sem decisão) ou desistente.
+- Ordem: em cima, as disciplinas que foram para a recuperação (com nota e decisão); embaixo, as aprovadas pela média.
 - Resumo no topo (aprovadas, dependências, conservadas) e legenda.
+- **Recomendações para quem ficou em Dependência:** num quadro no topo e em cada disciplina. São três textos:
+  - TCC do 3º ano: procurar a vice-direção a partir de 11/02/2027;
+  - disciplinas da base comum (as 12 da BNCC, reconhecidas pelo nome): aguardar os prazos da Prova Plural;
+  - demais disciplinas: dependência na 1ª unidade de 2027, procurar a vice-direção na 2ª semana de fevereiro.
 - **Configurações:** a data de liberação, com link de prévia `/resultados?previa=1`. Só a Direção/admin logados veem a
   prévia, mesmo com a consulta fechada.
 - **Antes da data:** a tela de consulta avisa quando sai o resultado final. O servidor não envia os dados do Conselho
@@ -50,6 +55,8 @@ Banco: coluna `configs.resultado_conselho_inicio` (texto AAAA-MM-DD, padrão 202
 Para o Áxis geral:
 - Calendário por escola/período letivo: datas de liberação de cada etapa (unidades, recuperação, Conselho).
 - Os códigos e rótulos das decisões (AR, AC, DP, CO) devem ser configuráveis, porque variam por rede de ensino.
+- Os textos de orientação por tipo de disciplina (base comum, técnica, TCC) deveriam ser editáveis por período letivo.
+- Base comum × formação técnica deveria ser um campo da disciplina/matriz (aqui as áreas estão incompletas).
 
 ## 2026-12-10 · Fichas de Avaliação do TCC (3º ano, 4º e 5º módulos)
 

@@ -281,6 +281,9 @@ function ResultadoFinal({ boletim: b, onSair }: { boletim: Boletim; onSair: () =
   const foramRecuperacao = b.disciplinas.filter(d => d.final && d.final.codigo !== 'AP')
   const aprovadasPelaMedia = b.disciplinas.filter(d => d.final?.codigo === 'AP')
   const semNotaLista = b.disciplinas.filter(d => !d.final)
+  // recomendações de quem ficou em Dependência, agrupadas pelo texto (TCC do 3º ano tem orientação própria)
+  const emDp = b.disciplinas.filter(d => d.final?.codigo === 'DP' && d.final.orientacao)
+  const grupos = [...emDp.reduce((m, d) => m.set(d.final!.orientacao!, [...(m.get(d.final!.orientacao!) ?? []), d.nome]), new Map<string, string[]>())]
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -298,6 +301,16 @@ function ResultadoFinal({ boletim: b, onSair }: { boletim: Boletim; onSair: () =
         </div>
       </div>
 
+      {emDp.length > 0 && (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4 break-inside-avoid">
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-rose-900"><AlertTriangle size={15} /> Recomendações: dependência</h2>
+          <ul className="mt-2 space-y-2 text-sm text-rose-900">
+            {grupos.map(([texto, nomes]) => (
+              <li key={texto}><b>{nomes.join(', ')}:</b> {texto}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       {foramRecuperacao.length > 0 && (
         <section className="space-y-2">
           <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold text-indigo-900"><Gavel size={15} /> Recuperação e decisão do Conselho</h2>
@@ -385,6 +398,11 @@ function LinhaFinal({ d }: { d: DisciplinaBoletim }) {
               {f.peloConselho && f.naoRealizou && f.codigo !== 'DE' && <span> (não realizou a recuperação)</span>}
             </p>
           </div>
+          {f.orientacao && (
+            <p className="flex items-start gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm text-rose-900">
+              <CalendarDays size={15} className="shrink-0 mt-0.5" /> {f.orientacao}
+            </p>
+          )}
         </div>
       ) : (
         <p className="px-4 py-3 text-sm text-slate-500">O professor não lançou nota nesta disciplina.</p>
