@@ -15,6 +15,7 @@ export default function ConfiguracoesPage() {
   const [lembreteInicio, setLembreteInicio] = useState('2026-11-20')
   const [resumoAtivo, setResumoAtivo] = useState(true)
   const [boletimAtivo, setBoletimAtivo] = useState(false)
+  const [conselhoInicio, setConselhoInicio] = useState('2026-12-21')
 
   useEffect(() => {
     fetch('/api/config')
@@ -27,6 +28,7 @@ export default function ConfiguracoesPage() {
         if (data.lembreteNotasInicio) setLembreteInicio(data.lembreteNotasInicio)
         if (typeof data.resumoMensagensAtivo === 'boolean') setResumoAtivo(data.resumoMensagensAtivo)
         if (typeof data.boletimOnlineAtivo === 'boolean') setBoletimAtivo(data.boletimOnlineAtivo)
+        if (data.resultadoConselhoInicio) setConselhoInicio(data.resultadoConselhoInicio)
         setLoading(false)
       })
       .catch(() => setLoading(false))
@@ -51,7 +53,8 @@ export default function ConfiguracoesPage() {
           lembreteNotasAtivo: lembreteAtivo,
           lembreteNotasInicio: lembreteInicio,
           resumoMensagensAtivo: resumoAtivo,
-          boletimOnlineAtivo: boletimAtivo
+          boletimOnlineAtivo: boletimAtivo,
+          resultadoConselhoInicio: conselhoInicio
         })
       })
 
@@ -228,6 +231,25 @@ export default function ConfiguracoesPage() {
             <a href="/resultados" target="_blank" rel="noreferrer" className="inline-block text-sm text-slate-600 underline underline-offset-2 hover:text-slate-900">
               Abrir a página do boletim
             </a>
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <label htmlFor="conselho-inicio" className="text-sm text-slate-700">Resultado do Conselho visível para os alunos a partir de</label>
+                <input
+                  id="conselho-inicio"
+                  type="date"
+                  value={conselhoInicio}
+                  onChange={(e) => setConselhoInicio(e.target.value)}
+                  className="bg-white border border-slate-300 text-slate-900 text-sm rounded-lg p-2"
+                />
+              </div>
+              <p className="text-sm text-slate-600">
+                A partir dessa data, cada disciplina mostra o resultado final: a nota da recuperação (ou NR) e a decisão do Conselho
+                (Aprovado na recuperação, Aprovado pelo Conselho, Dependência, Conservado). Antes disso o aluno vê só as unidades.
+              </p>
+              <a href="/resultados?previa=1" target="_blank" rel="noreferrer" className="inline-block text-sm text-slate-600 underline underline-offset-2 hover:text-slate-900">
+                Ver prévia do resultado do Conselho (só a Direção vê)
+              </a>
+            </div>
             {!boletimAtivo && <p className="text-sm text-amber-700">Desligado: a página mostra que a consulta está fechada.</p>}
           </div>
         </div>

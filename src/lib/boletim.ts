@@ -12,22 +12,62 @@ export type DisciplinaBoletim = {
   faltando: Unidade[]
   /** só preenchido quando a situação é RC. assunto '' = professor ainda não informou; data "AAAA-MM-DD" do horário oficial */
   recuperacao: { assunto: string; quando: string | null; data: string | null; orientacoes: string | null } | null
+  /** Resultado depois da recuperação e do Conselho (só vem a partir da data de liberação) */
+  final: ResultadoFinal | null
+}
+
+/** AP aprovado pelas unidades · AR aprovado na recuperação · AC aprovado pelo Conselho · DP dependência ·
+ *  CO conservado · RC ainda sem decisão · DE desistente */
+export type CodigoFinal = 'AP' | 'AR' | 'AC' | 'DP' | 'CO' | 'RC' | 'DE'
+export type ResultadoFinal = {
+  codigo: CodigoFinal
+  rotulo: string
+  /** nota da prova de recuperação (null = não tem); naoRealizou = registrado "NR" */
+  rec: number | null
+  naoRealizou: boolean
+  /** a situação veio de decisão do Conselho (e não só das notas) */
+  peloConselho: boolean
+}
+
+export const ROTULOS_FINAIS: Record<CodigoFinal, string> = {
+  AP: 'Aprovado', AR: 'Aprovado na recuperação', AC: 'Aprovado pelo Conselho', DP: 'Dependência',
+  CO: 'Conservado', RC: 'Aguardando o Conselho', DE: 'Desistente',
+}
+
+const CODIGO_DO_STATUS: Record<string, CodigoFinal> = {
+  APROVADO: 'AP', APROVADO_RECUPERACAO: 'AR', APROVADO_CONSELHO: 'AC', DEPENDENCIA: 'DP',
+  CONSERVADO: 'CO', RECUPERACAO: 'RC', DESISTENTE: 'DE',
+}
+
+function resultadoFinal(status: string, notaRecuperacao: number | null, situacao: 'AP' | 'RC' | 'DP'): ResultadoFinal {
+  // aprovado pela média das unidades não passa pela recuperação nem pelo Conselho
+  const codigo: CodigoFinal = situacao === 'AP' && status !== 'DESISTENTE' ? 'AP' : (CODIGO_DO_STATUS[status] ?? 'RC')
+  const naoRealizou = notaRecuperacao === -1
+  return {
+    codigo, rotulo: ROTULOS_FINAIS[codigo],
+    rec: notaRecuperacao !== null && notaRecuperacao >= 0 ? notaRecuperacao : null,
+    naoRealizou,
+    peloConselho: ['AC', 'CO', 'DE'].includes(codigo) || (codigo === 'DP' && situacao !== 'DP'),
+  }
 }
 export type Boletim = {
   nome: string; turma: string; curso: string | null; turno: string | null; periodo: string
   encerrada: boolean; semestral: boolean; disciplinas: DisciplinaBoletim[]
+  /** true = já mostra o resultado depois da recuperação e do Conselho */
+  conselho: boolean
 }
 
 export const normalizarMatricula = (m: string) => m.replace(/[\s.]/g, '').toUpperCase().slice(0, 30)
 
-export async function boletimDoAluno(matricula: string): Promise<Boletim | null> {
+export async function boletimDoAluno(matricula: string, opcoes: { conselho?: boolean } = {}): Promise<Boletim | null> {
+  const conselho = !!opcoes.conselho
   const e = await prisma.estudante.findUnique({
     where: { matricula },
     select: {
       nome: true,
       turma: { select: { id: true, nome: true, curso: true, turno: true, modalidade: true, status: true, createdAt: true, anoLetivo: true,
         disciplinas: { select: { id: true, nome: true, recuperacaoAssunto: true, recuperacaoData: true, recuperacaoOrientacoes: true, recuperacaoAtualizadoEm: true, recuperacaoAtualizadoPor: true }, orderBy: { nome: 'asc' } } } },
-      notas: { select: { disciplinaId: true, nota1: true, nota2: true, nota3: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true } }
+      notas: { select: { disciplinaId: true, status: true, notaRecuperacao: true, nota1: true, nota2: true, nota3: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true } }
     }
   })
   if (!e) return null
@@ -38,10 +78,10 @@ export async function boletimDoAluno(matricula: string): Promise<Boletim | null>
   return {
     nome: e.nome, turma: t.nome, curso: t.curso, turno: t.turno,
     periodo: semestral ? `${ano}.${t.createdAt.getMonth() < 6 ? 1 : 2}` : String(ano),
-    encerrada: t.status === 'ENCERRADA', semestral,
+    encerrada: t.status === 'ENCERRADA', semestral, conselho,
     disciplinas: t.disciplinas.map(d => {
       const n = notas.get(d.id)
-      if (!n) return { nome: d.nome, unidades: null, media: null, situacao: null, faltando: [], recuperacao: null }
+      if (!n) return { nome: d.nome, unidades: null, media: null, situacao: null, faltando: [], recuperacao: null, final: null }
       const inf = { 1: n.isDesistenteUnid1, 2: n.isDesistenteUnid2, 3: n.isDesistenteUnid3 }
       const val = { 1: n.nota1, 2: n.nota2, 3: n.nota3 }
       const situacao = situacaoFinal(n, semestral, d.nome)
@@ -53,6 +93,7 @@ export async function boletimDoAluno(matricula: string): Promise<Boletim | null>
         situacao,
         faltando: unidadesFaltando(n, semestral),
         recuperacao: a ? { assunto: a.assunto, quando: quandoRecuperacao(a), data: a.data, orientacoes: a.orientacoes } : null,
+        final: conselho ? resultadoFinal(n.status, n.notaRecuperacao, situacao) : null,
       }
     })
   }

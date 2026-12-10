@@ -58,6 +58,7 @@ model GlobalConfig {
   lembreteNotasInicio  String   @default("2026-11-20") @map("lembrete_notas_inicio") // AAAA-MM-DD (horário da Bahia)
   resumoMensagensAtivo Boolean  @default(true) @map("resumo_mensagens_ativo") // resumo diário de Mensagens por e-mail
   boletimOnlineAtivo   Boolean  @default(false) @map("boletim_online_ativo") // consulta pública /resultados pela matrícula
+  resultadoConselhoInicio String @default("2026-12-21") @map("resultado_conselho_inicio") // AAAA-MM-DD (Bahia): a partir dela /resultados mostra recuperação e decisão do Conselho
   updatedAt            DateTime @updatedAt @map("updated_at")
 
   @@map("configs")

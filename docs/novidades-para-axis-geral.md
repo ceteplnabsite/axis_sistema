@@ -24,6 +24,33 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-10 · Resultado do Conselho na consulta pública (/resultados)
+
+Situação: em teste (só dev). Para publicar: rodar `prisma/sql-manual/2026-12-10-resultado-conselho.sql` em produção.
+
+Regra da escola: a partir de uma data (21/12 neste ano), o aluno que consulta o resultado pela matrícula vê o resultado
+final de cada disciplina, com a nota da recuperação e/ou a decisão do Conselho de Classe. Antes da data, vê só as
+unidades e as provas de recuperação.
+
+O que faz:
+- Mostra em cada disciplina as unidades, a média e a nota da recuperação (ou "NR", não realizou).
+- Também mostra o resultado: AP (média), AR (recuperação ≥ 5), AC (Conselho), DP (dependência), CO (conservado),
+  RC (ainda sem decisão) ou desistente.
+- Resumo no topo (aprovadas, dependências, conservadas) e legenda.
+- **Configurações:** a data de liberação, com link de prévia `/resultados?previa=1`. Só a Direção/admin logados veem a
+  prévia, mesmo com a consulta fechada.
+- **Antes da data:** a tela de consulta avisa quando sai o resultado final. O servidor não envia os dados do Conselho
+  antes da data.
+
+Código: `src/lib/resultado-conselho.ts`, `src/lib/boletim.ts` (`final`), `src/app/resultados/*`,
+`src/app/dashboard/configuracoes/page.tsx`, `src/app/api/config/route.ts`.
+
+Banco: coluna `configs.resultado_conselho_inicio` (texto AAAA-MM-DD, padrão 2026-12-21).
+
+Para o Áxis geral:
+- Calendário por escola/período letivo: datas de liberação de cada etapa (unidades, recuperação, Conselho).
+- Os códigos e rótulos das decisões (AR, AC, DP, CO) devem ser configuráveis, porque variam por rede de ensino.
+
 ## 2026-12-10 · Fichas de Avaliação do TCC (3º ano, 4º e 5º módulos)
 
 Situação: publicado — 3º ano em main 62950cf; 4º e 5º módulos (noturno PROEJA e vespertino subsequente) em main 8b729ea.
