@@ -1,4 +1,4 @@
-// Ficha de Avaliação do TCC (3º ano): critérios, pesos e a distribuição da média do aluno nos critérios.
+// Ficha de Avaliação do TCC (3º ano e 4º módulo): critérios, pesos e a distribuição da média do aluno nos critérios.
 // Sem dependências de servidor: usado pela página e pelo componente de impressão.
 
 export const CRITERIOS_TCC = [
@@ -10,15 +10,18 @@ export const CRITERIOS_TCC = [
   { nome: 'Domínio do conteúdo', peso: 2 },
 ] as const
 
-/** Tema genérico: o TCC do 3º ano reúne as atividades práticas do ano. O professor troca o padrão ou o de cada aluno. */
+/** Tema genérico: o TCC do último ano/módulo reúne as atividades práticas do ano. O professor troca o padrão ou o de cada aluno. */
 export const TITULO_GENERICO_TCC = 'RELATÓRIO DE ATIVIDADES PRÁTICAS PROFISSIONAIS'
 
 const PESOS = CRITERIOS_TCC.map(c => c.peso)
 const SOMA_PESOS = PESOS.reduce((a, b) => a + b, 0)   // 10
 
-/** A disciplina é o TCC de uma turma de 3º ano? (no banco aparece "TCC" ou "TCC (Trabalho de Conclusão de Curso)") */
-export function ehTccDoTerceiroAno(disciplinaNome: string, serie: string | null | undefined) {
-  return /^\s*tcc\b/i.test(disciplinaNome) && (serie ?? '').trim() === '3'
+/** Séries que têm Ficha de Avaliação do TCC: 3º ano (integrado) e 4º módulo (noturno e vespertino). */
+export const SERIES_COM_FICHA_TCC = ['3', '4']
+
+/** A disciplina é o TCC de uma turma com ficha? (no banco aparece "TCC" ou "TCC (Trabalho de Conclusão de Curso)") */
+export function temFichaTcc(disciplinaNome: string, serie: string | null | undefined) {
+  return /^\s*tcc\b/i.test(disciplinaNome) && SERIES_COM_FICHA_TCC.includes((serie ?? '').trim())
 }
 
 /** Gerador pseudoaleatório com semente (a mesma ficha sai igual em toda reimpressão). */

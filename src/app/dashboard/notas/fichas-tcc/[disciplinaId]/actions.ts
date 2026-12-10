@@ -1,16 +1,16 @@
 "use server"
 // Salva o que o professor digita nas Fichas de Avaliação do TCC (título padrão, data, título/orientador de cada aluno).
-// Só quem pode lançar notas na disciplina (professor vinculado, Direção, admin) e só no TCC do 3º ano.
+// Só quem pode lançar notas na disciplina (professor vinculado, Direção, admin) e só no TCC do 3º ano e do 4º módulo.
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { canGradeDisciplina } from "@/lib/permissions"
-import { ehTccDoTerceiroAno } from "@/lib/ficha-tcc"
+import { temFichaTcc } from "@/lib/ficha-tcc"
 
 async function podeEditar(disciplinaId: string) {
   const session = await auth()
   if (!session?.user) throw new Error('Sessão expirada. Entre de novo.')
   const d = await prisma.disciplina.findUnique({ where: { id: disciplinaId }, select: { nome: true, turmaId: true, turma: { select: { serie: true } } } })
-  if (!d || !ehTccDoTerceiroAno(d.nome, d.turma.serie)) throw new Error('Disciplina não encontrada')
+  if (!d || !temFichaTcc(d.nome, d.turma.serie)) throw new Error('Disciplina não encontrada')
   if (!(await canGradeDisciplina(session.user, disciplinaId))) throw new Error('Sem permissão nesta disciplina')
   return { userId: session.user.id, turmaId: d.turmaId }
 }

@@ -1,4 +1,4 @@
-// Fichas de Avaliação do TCC (3º ano): uma ficha por aluno aprovado, com a média distribuída nos critérios.
+// Fichas de Avaliação do TCC (3º ano e 4º módulo): uma ficha por aluno aprovado, com a média distribuída nos critérios.
 // Regra da escola: TCC NÃO tem recuperação. Aprovado = média das unidades ≥ 5; abaixo disso o aluno vai ao
 // Conselho já em Dependência no TCC (não sai ficha).
 // Acesso: professor vinculado à disciplina, Direção e admin.
@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma"
 import { canGradeDisciplina } from "@/lib/permissions"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
 import { isTurmaSemestral, mediaDasUnidades, NOTA_MINIMA } from "@/lib/conselho"
-import { distribuirMedia, ehTccDoTerceiroAno, TITULO_GENERICO_TCC } from "@/lib/ficha-tcc"
+import { distribuirMedia, temFichaTcc, TITULO_GENERICO_TCC } from "@/lib/ficha-tcc"
 import FichasTccClient, { type AlunoFicha, type AlunoFora } from "./FichasTccClient"
 
 export const metadata = { title: 'Áxis - Fichas do TCC' }
@@ -27,7 +27,7 @@ export default async function FichasTccPage({ params }: { params: Promise<{ disc
       usuariosPermitidos: { select: { name: true, username: true }, orderBy: { name: 'asc' } },
     },
   })
-  if (!disciplina || !ehTccDoTerceiroAno(disciplina.nome, disciplina.turma.serie)) redirect("/dashboard/notas")
+  if (!disciplina || !temFichaTcc(disciplina.nome, disciplina.turma.serie)) redirect("/dashboard/notas")
   if (!(await canGradeDisciplina(session.user, disciplinaId))) redirect("/dashboard/notas")
 
   const semestral = isTurmaSemestral(disciplina.turma.modalidade)
