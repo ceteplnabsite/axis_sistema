@@ -1,0 +1,113 @@
+# Novidades do Áxis CETEP para o Áxis geral
+
+Este arquivo é o canal entre o **Áxis CETEP** (este repositório, sistema em produção na escola) e o **Áxis geral**
+(produto para várias escolas). Cada funcionalidade nova feita aqui ganha uma entrada, para o Áxis geral decidir
+se incorpora e como (lá tudo deve ser configurável por escola).
+
+- **Leitura (Áxis geral):** ler as entradas mais novas que a última já tratada; registrar a decisão
+  (incorporar / adaptar / não se aplica) no diário do Áxis geral.
+- **Escrita (Áxis CETEP):** toda funcionalidade concluída ganha uma entrada aqui, no topo, antes de subir.
+- Cópia sempre atualizada no GitHub (repositório público, sem dados pessoais):
+  https://github.com/ceteplnabsite/axis_sistema/blob/dev/docs/novidades-para-axis-geral.md
+
+Modelo de entrada:
+
+```
+## AAAA-MM-DD · Nome da funcionalidade
+Situação: publicado (main abc1234) | em teste (só dev) | ideia
+Regra da escola: o que a escola decidiu e por quê
+O que faz: para quem, onde fica, comportamento
+Código: arquivos principais
+Banco: tabelas/colunas novas (SQL em prisma/sql-manual/...)
+Para o Áxis geral: o que deveria virar configuração por escola
+```
+
+---
+
+## 2026-12-10 · Fichas de Avaliação do TCC (3º ano)
+
+Situação: publicado (main 62950cf).
+
+Regra da escola: os alunos aprovados no TCC recebem uma ficha de avaliação (barema) com 6 critérios e pesos
+2, 2, 1, 2, 1 e 2. A nota de cada critério vem da média do aluno; a nota final da ficha tem que ser igual à média.
+
+O que faz:
+- Em Lançar Notas → turma → TCC aparece o botão "FICHAS DO TCC" (só no TCC de turma de 3º ano).
+- Acesso: professor vinculado à disciplina, Direção e admin.
+- Sai uma ficha A4 por aluno aprovado (média ≥ 5), impressa pelo navegador. A média é distribuída nos critérios,
+  variando até ±1,0, com semente fixa por aluno: a ficha sai sempre igual. A nota final é exata, porque a conta é
+  feita em décimos inteiros (testado em 30.300 combinações).
+- O que dá para personalizar (fica salvo no banco):
+  - título padrão da turma (vem "Relatório de Atividades Práticas Profissionais");
+  - título próprio de um aluno;
+  - orientador, que vem preenchido com o professor da disciplina;
+  - data da apresentação;
+  - quem não sai na impressão.
+- Sai com o parecer "( X ) Aprovado(a)" marcado. Comentários e assinatura ficam em branco.
+- Mostra também os alunos sem ficha e o motivo: média < 5 (vai em Dependência) ou desistente.
+
+Código:
+- `src/lib/ficha-tcc.ts`: critérios, pesos e distribuição.
+- `src/app/dashboard/notas/fichas-tcc/[disciplinaId]/`: página, tela/impressão e actions.
+- Botão em `src/app/dashboard/notas/lancar/[turmaId]/LancarNotasClient.tsx`.
+
+Banco: tabelas `fichas_tcc_turma` e `fichas_tcc_aluno` (`prisma/sql-manual/2026-12-10-fichas-tcc.sql`).
+
+Para o Áxis geral:
+- Modelo de ficha/barema configurável por escola: critérios, pesos, título padrão, cabeçalho e logos, que série
+  usa e qual disciplina.
+- Pode virar um "gerador de fichas de avaliação" genérico, que distribui uma nota em critérios ponderados.
+
+## 2026-12-10 · TCC não tem recuperação (abaixo de 5 = Dependência)
+
+Situação: publicado (main 62950cf). Em produção, 263 notas de TCC em turmas ativas passaram de Recuperação para
+Dependência, num lote registrado na auditoria.
+
+Regra da escola: TCC não tem prova de recuperação. Com média das unidades abaixo de 5, o aluno vai ao Conselho já
+em Dependência na disciplina, e o Conselho não muda isso.
+
+O que faz:
+- **Lançar notas:** o TCC abaixo de 5 grava status DEPENDENCIA, e volta a APROVADO se a média subir.
+- **Recuperação:** o TCC não aparece nas listas, e a API recusa nota de recuperação.
+- **Conselho:** campo de recuperação bloqueado; decisão fixa "Dependência"; a API recusa outra decisão.
+- **Resultados, PDF de resultados e boletim do aluno:** mostram a situação "DP", com legenda.
+- **Fichas:** só o aprovado tem ficha.
+
+Código:
+- `semRecuperacao()`, `statusPelasUnidades()` e `situacaoFinal()` em `src/lib/conselho.ts`.
+- `src/app/api/notas/lancar`, `src/app/api/notas/recuperacao`, `src/app/api/conselho-classe`.
+- Telas de Resultados, Conselho e Recuperação, e o boletim (`src/app/resultados`).
+
+Banco: nada novo. A disciplina é reconhecida pelo nome (começa com "TCC").
+
+Para o Áxis geral:
+- Virar uma propriedade da disciplina ou da matriz curricular: "tem recuperação? sim/não" e "sem recuperação,
+  abaixo da média vai para: Dependência / Reprovado", em vez de reconhecer pelo nome.
+
+## 2026-12-09 · Biometria: cadastro de digitais com leitor ESP32
+
+Situação: em teste (só dev, não publicado). Faltam testes com o leitor e a fase das listas de assinatura.
+
+Regra da escola: trocar listas de papel (entrega de livros, ciência de documentos da Direção) por assinatura com
+digital. Só Direção e admin criam e veem as listas. Alunos e professores são cadastrados. Menor de idade precisa
+de termo do responsável (LGPD), e o cadastro exige confirmar o termo.
+
+O que faz (até agora):
+- **Tela Biometria:** a Direção cadastra o leitor (token mostrado uma vez; no banco fica só o hash) e pede o
+  cadastro da digital de um aluno, com passo a passo na tela.
+- **Leitor:** ESP32 com sensor DY50/AS608 busca os pedidos e envia o modelo da digital, que o Áxis guarda
+  criptografado (AES-256-GCM).
+- **Digital repetida:** o sensor compara a nova com as já cadastradas, para a mesma digital não ficar em duas
+  pessoas.
+- **Wi-Fi do leitor:** configurável pelo celular (modo configuração).
+
+Código:
+- `src/lib/biometria.ts`, `src/app/api/leitor/*`, `src/app/dashboard/biometria/`.
+- Firmware em `hardware/leitor-biometrico/`.
+
+Banco: `leitores_biometricos`, `digitais_biometricas`, `comandos_leitor` (`prisma/sql-manual/2026-12-09-biometria.sql`).
+
+Para o Áxis geral:
+- Módulo opcional por escola: "listas de assinatura" com assinatura por digital, cartão ou QR, e cadastro de
+  leitores por escola.
+- Atenção a LGPD (dado biométrico de menor).
