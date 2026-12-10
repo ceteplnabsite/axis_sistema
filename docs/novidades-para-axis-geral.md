@@ -38,6 +38,7 @@ O que faz:
   - só quem está em recuperação, com todas as unidades lançadas;
   - nunca no TCC;
   - recuperação ≥ 5 vira Aprovado na Recuperação.
+  - 0,0 no SIGEduc é sugerido como "Não realizou" (o aluno pode não ter vindo); o professor pode trocar para "tirou 0,0".
 - **Ordem ao salvar:** as unidades são salvas primeiro; depois o Áxis confere de novo quem está em recuperação e grava.
   A auditoria marca a origem como `RECUPERACAO_SIGEDUC`.
 
