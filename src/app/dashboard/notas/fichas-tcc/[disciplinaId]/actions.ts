@@ -1,6 +1,6 @@
 "use server"
 // Salva o que o professor digita nas Fichas de Avaliação do TCC (título padrão, data, título/orientador de cada aluno).
-// Só quem pode lançar notas na disciplina (professor vinculado, Direção, admin) e só no TCC do 3º ano e do 4º módulo.
+// Só quem pode lançar notas na disciplina (professor vinculado, Direção, admin) e só no TCC do 3º ano e dos 4º e 5º módulos.
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { canGradeDisciplina } from "@/lib/permissions"
