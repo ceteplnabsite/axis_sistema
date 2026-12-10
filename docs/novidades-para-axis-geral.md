@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-10 · Resultado do Conselho na consulta pública (/resultados)
 
-Situação: em teste (só dev). Para publicar: rodar `prisma/sql-manual/2026-12-10-resultado-conselho.sql` em produção.
+Situação: publicado (main 0785181). Coluna criada em produção; liberação para os alunos em 21/12/2026.
 
 Regra da escola: a partir de uma data (21/12 neste ano), o aluno que consulta o resultado pela matrícula vê o resultado
 final de cada disciplina, com a nota da recuperação e/ou a decisão do Conselho de Classe. Antes da data, vê só as
