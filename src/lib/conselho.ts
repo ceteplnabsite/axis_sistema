@@ -3,6 +3,15 @@
 
 export const NOTA_MINIMA = 5
 
+/**
+ * Disciplinas SEM recuperação (regra da escola): o TCC. Média abaixo de 5 vai direto para
+ * Dependência; não há nota de recuperação nem outra decisão do Conselho.
+ * No banco aparece "TCC" ou "TCC (Trabalho de Conclusão de Curso)".
+ */
+export function semRecuperacao(disciplinaNome?: string | null) {
+  return /^\s*tcc\b/i.test(disciplinaNome ?? '')
+}
+
 /** Status que o Conselho pode gravar (RECUPERACAO = desfazer uma decisão) */
 export const STATUS_DECISAO_CONSELHO = ['APROVADO_RECUPERACAO', 'APROVADO_CONSELHO', 'DEPENDENCIA', 'CONSERVADO', 'RECUPERACAO', 'DESISTENTE'] as const
 
@@ -46,10 +55,12 @@ export function mediaDasUnidades(n: NotasUnidades, semestral: boolean): number {
 /**
  * Status automático depois de lançar as unidades (regra da escola, nov/2026):
  * média das unidades da turma (3 no regular, 2 no semestral; unidade sem nota vale 0)
- * ≥ 5 → APROVADO, mesmo que ainda falte unidade; abaixo de 5 → RECUPERACAO.
+ * ≥ 5 → APROVADO, mesmo que ainda falte unidade; abaixo de 5 → RECUPERACAO
+ * (ou DEPENDENCIA, nas disciplinas sem recuperação — o TCC).
  */
-export function statusPelasUnidades(n: NotasUnidades, semestral: boolean): 'APROVADO' | 'RECUPERACAO' {
-  return mediaDasUnidades(n, semestral) >= NOTA_MINIMA ? 'APROVADO' : 'RECUPERACAO'
+export function statusPelasUnidades(n: NotasUnidades, semestral: boolean, disciplinaNome?: string | null): 'APROVADO' | 'RECUPERACAO' | 'DEPENDENCIA' {
+  if (mediaDasUnidades(n, semestral) >= NOTA_MINIMA) return 'APROVADO'
+  return semRecuperacao(disciplinaNome) ? 'DEPENDENCIA' : 'RECUPERACAO'
 }
 
 /** Decisões do Conselho que um novo lançamento não pode desfazer sozinho */
@@ -62,17 +73,18 @@ export function aprovadoNaRecuperacao(notaRecuperacao?: number | null) {
 }
 
 /** Situação de uma disciplina em Resultados (tela e PDF): só AP ou RC */
-export type SituacaoFinal = 'AP' | 'RC'
+export type SituacaoFinal = 'AP' | 'RC' | 'DP'
 
-export const SITUACOES_FINAIS: Record<SituacaoFinal, string> = { AP: 'Aprovado', RC: 'Recuperação' }
+export const SITUACOES_FINAIS: Record<SituacaoFinal, string> = { AP: 'Aprovado', RC: 'Recuperação', DP: 'Dependência' }
 
 /**
  * Resultados mostra quem vai para a recuperação: pela média (unidade sem nota conta 0),
  * ≥ 5 é AP e abaixo é RC, mesmo faltando nota. Decisões do Conselho (AR, AC, DP, CO,
  * desistente) ficam só na tela do Conselho. A unidade que falta é avisada à parte.
  */
-export function situacaoFinal(n: NotasUnidades, semestral: boolean): SituacaoFinal {
-  return mediaDasUnidades(n, semestral) >= NOTA_MINIMA ? 'AP' : 'RC'
+export function situacaoFinal(n: NotasUnidades, semestral: boolean, disciplinaNome?: string | null): SituacaoFinal {
+  if (mediaDasUnidades(n, semestral) >= NOTA_MINIMA) return 'AP'
+  return semRecuperacao(disciplinaNome) ? 'DP' : 'RC'
 }
 
 /** Texto curto das unidades sem nota, ex.: "U3" ou "U1 U2" ('' se nada falta) */

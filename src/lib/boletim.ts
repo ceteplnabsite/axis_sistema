@@ -8,7 +8,7 @@ export type DisciplinaBoletim = {
   /** null = nenhuma nota lançada pelo professor */
   unidades: { u: Unidade; nota: number | null; infrequente: boolean }[] | null
   media: number | null
-  situacao: 'AP' | 'RC' | null
+  situacao: 'AP' | 'RC' | 'DP' | null
   faltando: Unidade[]
   /** só preenchido quando a situação é RC. assunto '' = professor ainda não informou; data "AAAA-MM-DD" do horário oficial */
   recuperacao: { assunto: string; quando: string | null; data: string | null; orientacoes: string | null } | null
@@ -44,7 +44,7 @@ export async function boletimDoAluno(matricula: string): Promise<Boletim | null>
       if (!n) return { nome: d.nome, unidades: null, media: null, situacao: null, faltando: [], recuperacao: null }
       const inf = { 1: n.isDesistenteUnid1, 2: n.isDesistenteUnid2, 3: n.isDesistenteUnid3 }
       const val = { 1: n.nota1, 2: n.nota2, 3: n.nota3 }
-      const situacao = situacaoFinal(n, semestral)
+      const situacao = situacaoFinal(n, semestral, d.nome)
       const a = situacao === 'RC' ? assuntoDoBanco(d) : null
       return {
         nome: d.nome,

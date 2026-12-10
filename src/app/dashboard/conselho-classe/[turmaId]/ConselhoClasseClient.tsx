@@ -7,7 +7,7 @@ import {
   ArrowLeft, Save, Printer, X, Search, Mail, CheckCircle2, AlertTriangle,
   Loader2, Lock, Undo2, Info, Send, Pencil, WifiOff, RotateCcw, UserRound
 } from "lucide-react"
-import { aprovadoNaRecuperacao, NOTA_MINIMA, notaDaUnidade, unidadesDaTurma, type Unidade } from "@/lib/conselho"
+import { aprovadoNaRecuperacao, NOTA_MINIMA, notaDaUnidade, semRecuperacao, unidadesDaTurma, type Unidade } from "@/lib/conselho"
 import { salvarRascunho, type RascunhoServidor } from "./rascunho-actions"
 import { resolverAlertaSigeduc } from "./alerta-actions"
 
@@ -198,10 +198,12 @@ export default function ConselhoClasseClient({
   }
 
   // ── regras (mesmas do servidor, em src/lib/conselho.ts) ──
-  const recAtual = (i: ItemConselho) => (i.key in recs ? recs[i.key] : i.notaRecuperacao)
+  // TCC não tem recuperação: abaixo de 5 é Dependência, sem nota de recuperação e sem outra decisão
+  const recAtual = (i: ItemConselho) => (semRecuperacao(i.disciplinaNome) ? null : i.key in recs ? recs[i.key] : i.notaRecuperacao)
   const pendente = (i: ItemConselho) => i.unidadesFaltando.length > 0
   const statusFinal = (i: ItemConselho) => {
     if (pendente(i) || i.status === 'APROVADO') return i.status // aprovado pelas unidades não recebe decisão (só aparece por alerta)
+    if (semRecuperacao(i.disciplinaNome)) return i.status === 'DESISTENTE' ? 'DESISTENTE' : 'DEPENDENCIA'
     if (aprovadoNaRecuperacao(recAtual(i))) return 'APROVADO_RECUPERACAO'
     if (decisoes[i.key]) return decisoes[i.key]
     if (i.status === 'APROVADO_RECUPERACAO') return 'RECUPERACAO' // recuperação corrigida para baixo de 5
@@ -868,8 +870,9 @@ export default function ConselhoClasseClient({
                               defaultValue={rec === null || rec === undefined ? '' : rec === -1 ? 'NR' : String(rec)}
                               onBlur={e => mudarRec(i, e.target.value)}
                               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                              disabled={bloqueado || cat === 'aguardando' || i.status === 'APROVADO'}
+                              disabled={bloqueado || cat === 'aguardando' || i.status === 'APROVADO' || semRecuperacao(i.disciplinaNome)}
                               placeholder="—"
+                              title={semRecuperacao(i.disciplinaNome) ? 'TCC não tem recuperação' : undefined}
                               inputMode="decimal"
                               aria-label={`Recuperação de ${i.estudanteNome} em ${i.disciplinaNome}`}
                               className="w-16 h-9 text-center rounded-lg border border-slate-300 text-base font-semibold text-slate-900 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200 disabled:bg-slate-50 disabled:text-slate-300 disabled:border-slate-200"
@@ -884,6 +887,8 @@ export default function ConselhoClasseClient({
                               <SeloStatus tom="emerald" texto="Aprovado" detalhe="média ≥ 5" />
                             ) : final === 'APROVADO_RECUPERACAO' ? (
                               <SeloStatus tom="emerald" texto="Aprovado na Recuperação" detalhe={`rec. ≥ ${NOTA_MINIMA}`} naoGravado={alterado} />
+                            ) : semRecuperacao(i.disciplinaNome) && final === 'DEPENDENCIA' ? (
+                              <SeloStatus tom="slate" texto="Dependência" detalhe="TCC não tem recuperação" naoGravado={alterado} />
                             ) : decidido && !emEdicao ? (
                               <SeloStatus tom={STATUS_TOM[final]} texto={STATUS_LABEL[final]} naoGravado={alterado}
                                 acao={bloqueado ? undefined : alterado
@@ -1157,7 +1162,7 @@ function EditorNotas({ item, semestral, onClose, onSalvo }: {
   const media = completa
     ? Math.round((unidades.reduce((soma, u) => soma + (inf[u] ? 0 : num(valores[u]) ?? 0), 0) / unidades.length) * 10) / 10
     : null
-  const precisaRec = media !== null && media < NOTA_MINIMA
+  const precisaRec = media !== null && media < NOTA_MINIMA && !semRecuperacao(item.disciplinaNome)
   const recValor = rec.trim().toUpperCase() === 'NR' ? -1 : num(rec)
   const recInvalida = rec.trim() !== '' && rec.trim().toUpperCase() !== 'NR' && invalida(rec)
   const temErro = unidades.some(u => !inf[u] && invalida(valores[u])) || recInvalida
@@ -1225,12 +1230,13 @@ function EditorNotas({ item, semestral, onClose, onSalvo }: {
         <div className="flex-1 min-w-[180px]">
           <label className="text-xs text-slate-500" htmlFor="rec">Recuperação {precisaRec ? '(≥ 5 aprova; NR = não realizou)' : ''}</label>
           <input id="rec" value={rec} onChange={e => setRec(e.target.value)} disabled={!precisaRec} inputMode="decimal"
-            placeholder={media === null ? 'Lance todas as unidades primeiro' : precisaRec ? '0 a 10 ou NR' : 'Não precisa — média ≥ 5'}
+            placeholder={media === null ? 'Lance todas as unidades primeiro' : precisaRec ? '0 a 10 ou NR' : semRecuperacao(item.disciplinaNome) ? 'TCC não tem recuperação' : 'Não precisa — média ≥ 5'}
             className={`mt-1 w-full h-11 px-3 text-lg font-semibold rounded-lg border outline-none disabled:bg-slate-100 disabled:text-slate-400 ${recInvalida ? 'border-rose-400 bg-rose-50' : 'border-slate-300 focus:border-slate-500 focus:ring-2 focus:ring-slate-200'}`} />
         </div>
       </div>
       <p className="text-sm mt-2 text-slate-600">
         {media === null ? 'Com unidade em branco, a disciplina continua aguardando nota.'
+          : semRecuperacao(item.disciplinaNome) && media < NOTA_MINIMA ? 'TCC não tem recuperação: com média abaixo de 5 o aluno fica em Dependência.'
           : !precisaRec ? 'Com média ≥ 5 o aluno fica Aprovado e sai do Conselho.'
           : aprovadoNaRecuperacao(recValor) ? 'Com recuperação ≥ 5 o aluno fica Aprovado na Recuperação.'
           : 'Sem aprovação: depois de salvar, o Conselho decide na linha do aluno.'}

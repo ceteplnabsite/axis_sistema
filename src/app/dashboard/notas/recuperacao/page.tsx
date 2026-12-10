@@ -1,3 +1,4 @@
+import { semRecuperacao } from "@/lib/conselho"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
@@ -65,7 +66,8 @@ async function getTurmasComRecuperacao(session: Session) {
     ...turma,
     estudantes: turma.estudantes.map(est => ({
       ...est,
-      notas: est.notas.filter((n) => n.disciplina.turmaId === turma.id)
+      // TCC não tem recuperação (abaixo de 5 vai direto para Dependência)
+      notas: est.notas.filter((n) => n.disciplina.turmaId === turma.id && !semRecuperacao(n.disciplina.nome))
     }))
   }))
 
