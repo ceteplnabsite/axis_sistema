@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-10 · Importar a nota da recuperação do SIGEduc
 
-Situação: em teste (só dev).
+Situação: publicado (main 45a30bb).
 
 Regra da escola: o professor lança a recuperação no SIGEduc e não quer digitar de novo no Áxis.
 
