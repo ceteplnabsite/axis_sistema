@@ -39,9 +39,9 @@ O que faz:
 - Ordem: em cima, as disciplinas que foram para a recuperação (com nota e decisão); embaixo, as aprovadas pela média.
 - Resumo no topo (aprovadas, dependências, conservadas) e legenda.
 - **Recomendações para quem ficou em Dependência:** num quadro no topo e em cada disciplina. São três textos:
-  - TCC do 3º ano: procurar a vice-direção a partir de 11/02/2027;
+  - TCC do 2º e do 3º ano: procurar a vice-direção a partir de 11/02/2027 (o TCC dos módulos noturnos segue o texto geral);
   - disciplinas da base comum (as 12 da BNCC, reconhecidas pelo nome): aguardar os prazos da Prova Plural;
-  - demais disciplinas: dependência na 1ª unidade de 2027, procurar a vice-direção na 2ª semana de fevereiro.
+  - demais disciplinas (técnicas e articuladoras): dependência na 1ª unidade de 2027, procurar a vice-direção na 2ª semana de fevereiro.
 - **Configurações:** a data de liberação, com link de prévia `/resultados?previa=1`. Só a Direção/admin logados veem a
   prévia, mesmo com a consulta fechada.
 - **Antes da data:** a tela de consulta avisa quando sai o resultado final. O servidor não envia os dados do Conselho

@@ -32,7 +32,7 @@ export type ResultadoFinal = {
 }
 
 /** Recomendações da Direção para quem ficou em Dependência (resultado de 2026) */
-export const ORIENTACAO_DP_TCC_3ANO = 'Procure a vice-direção a partir de 11/02/2027 para os encaminhamentos devidos.'
+export const ORIENTACAO_DP_TCC = 'Procure a vice-direção a partir de 11/02/2027 para os encaminhamentos devidos.'
 export const ORIENTACAO_DP_BASE = 'Aguarde os prazos da Prova Plural, que também começa durante a 1ª unidade de 2027.'
 export const ORIENTACAO_DP = 'A dependência acontecerá durante a 1ª unidade de 2027. Procure a vice-direção na segunda semana de fevereiro de 2027.'
 const ehTcc = (nome: string) => /^\s*tcc\b/i.test(nome)
@@ -44,7 +44,8 @@ const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 export const ehDisciplinaDaBase = (nome: string) => BASE_COMUM.includes(semAcento(nome))
 
 function orientacaoDependencia(disciplina: string, serie: string | null) {
-  if (ehTcc(disciplina) && (serie ?? '').trim() === '3') return ORIENTACAO_DP_TCC_3ANO
+  // TCC do 2º e do 3º ano (integrado); o TCC dos módulos do noturno segue a recomendação geral
+  if (ehTcc(disciplina) && ['2', '3'].includes((serie ?? '').trim())) return ORIENTACAO_DP_TCC
   if (ehDisciplinaDaBase(disciplina)) return ORIENTACAO_DP_BASE
   return ORIENTACAO_DP
 }
