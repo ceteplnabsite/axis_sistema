@@ -1,4 +1,4 @@
-// Fichas de Avaliação do TCC (3º ano e 4º módulo): uma ficha por aluno aprovado, com a média distribuída nos critérios.
+// Fichas de Avaliação do TCC (3º ano, 4º e 5º módulos): uma ficha por aluno aprovado, com a média distribuída nos critérios.
 // Regra da escola: TCC NÃO tem recuperação. Aprovado = média das unidades ≥ 5; abaixo disso o aluno vai ao
 // Conselho já em Dependência no TCC (não sai ficha).
 // Acesso: professor vinculado à disciplina, Direção e admin.

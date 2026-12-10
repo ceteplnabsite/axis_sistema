@@ -1,4 +1,4 @@
-// Ficha de Avaliação do TCC (3º ano e 4º módulo): critérios, pesos e a distribuição da média do aluno nos critérios.
+// Ficha de Avaliação do TCC (3º ano, 4º e 5º módulos): critérios, pesos e a distribuição da média do aluno nos critérios.
 // Sem dependências de servidor: usado pela página e pelo componente de impressão.
 
 export const CRITERIOS_TCC = [
@@ -16,8 +16,8 @@ export const TITULO_GENERICO_TCC = 'RELATÓRIO DE ATIVIDADES PRÁTICAS PROFISSIO
 const PESOS = CRITERIOS_TCC.map(c => c.peso)
 const SOMA_PESOS = PESOS.reduce((a, b) => a + b, 0)   // 10
 
-/** Séries que têm Ficha de Avaliação do TCC: 3º ano (integrado) e 4º módulo (noturno e vespertino). */
-export const SERIES_COM_FICHA_TCC = ['3', '4']
+/** Séries que têm Ficha de Avaliação do TCC: 3º ano (integrado), 4º e 5º módulos (noturno e vespertino). */
+export const SERIES_COM_FICHA_TCC = ['3', '4', '5']
 
 /** A disciplina é o TCC de uma turma com ficha? (no banco aparece "TCC" ou "TCC (Trabalho de Conclusão de Curso)") */
 export function temFichaTcc(disciplinaNome: string, serie: string | null | undefined) {

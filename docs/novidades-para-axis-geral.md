@@ -24,16 +24,16 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
-## 2026-12-10 · Fichas de Avaliação do TCC (3º ano e 4º módulo)
+## 2026-12-10 · Fichas de Avaliação do TCC (3º ano, 4º e 5º módulos)
 
-Situação: publicado (main 62950cf) para o 3º ano; extensão ao 4º módulo (noturno PROEJA e vespertino subsequente) em teste no dev.
+Situação: publicado (main 62950cf) para o 3º ano; extensão aos 4º e 5º módulos (noturno PROEJA e vespertino subsequente) em teste no dev.
 
 Regra da escola: os alunos aprovados no TCC recebem uma ficha de avaliação (barema) com 6 critérios e pesos
 2, 2, 1, 2, 1 e 2. A nota de cada critério vem da média do aluno; a nota final da ficha tem que ser igual à média.
 
 O que faz:
-- Em Lançar Notas → turma → TCC aparece o botão "FICHAS DO TCC" (só no TCC de turma de 3º ano ou 4º módulo:
-  `SERIES_COM_FICHA_TCC = ['3', '4']`; nas turmas semestrais a média é das 2 unidades).
+- Em Lançar Notas → turma → TCC aparece o botão "FICHAS DO TCC" (só no TCC de turma de 3º ano, 4º ou 5º módulo:
+  `SERIES_COM_FICHA_TCC = ['3', '4', '5']`; nas turmas semestrais a média é das 2 unidades).
 - Acesso: professor vinculado à disciplina, Direção e admin.
 - Sai uma ficha A4 por aluno aprovado (média ≥ 5), impressa pelo navegador. A média é distribuída nos critérios,
   variando até ±1,0, com semente fixa por aluno: a ficha sai sempre igual. A nota final é exata, porque a conta é
@@ -56,7 +56,7 @@ Banco: tabelas `fichas_tcc_turma` e `fichas_tcc_aluno` (`prisma/sql-manual/2026-
 
 Para o Áxis geral:
 - Modelo de ficha/barema configurável por escola: critérios, pesos, título padrão, cabeçalho e logos, quais séries/módulos
-  usam (aqui: 3º ano e 4º módulo; o TCC também existe no 2º ano, sem ficha) e qual disciplina.
+  usam (aqui: 3º ano, 4º e 5º módulos; o TCC também existe no 2º ano, sem ficha) e qual disciplina.
 - Pode virar um "gerador de fichas de avaliação" genérico, que distribui uma nota em critérios ponderados.
 
 ## 2026-12-10 · TCC não tem recuperação (abaixo de 5 = Dependência)
