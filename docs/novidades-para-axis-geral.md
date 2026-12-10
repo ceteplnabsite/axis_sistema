@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-10 · Página de Dependências (controle das DPs no ano seguinte)
 
-Situação: em teste (só dev).
+Situação: publicado (main 8ddde47); tabela criada em prod e 1ª atualização feita (294 DPs).
 
 Regra da escola: quem fica em DP no Conselho cumpre a dependência no ano seguinte. A vice-direção precisa saber
 quem ficou, em quê e como está cada uma, mesmo depois que as turmas do ano forem encerradas. Há três tipos:
