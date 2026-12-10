@@ -48,6 +48,8 @@ export type AlunoAxis = {
   matricula: string; nome: string; nomesAlternativos: string[]
   n1: number | null; n2: number | null; n3: number | null
   inf1: boolean; inf2: boolean; inf3: boolean
+  /** para a recuperação: id da nota, status atual e nota de recuperação (-1 = não realizou) */
+  notaId: string | null; status: string | null; rec: number | null
 }
 
 /** Notas atuais da disciplina no Áxis (para comparar com o SIGEduc) */
@@ -62,7 +64,7 @@ export async function notasAtuais(disciplinaId: string): Promise<{ semestral: bo
   if (!d) return { erro: 'Disciplina não encontrada' }
   const notas = await prisma.notaFinal.findMany({
     where: { disciplinaId, estudante: { turmaId: d.turma.id } },
-    select: { estudanteId: true, nota1: true, nota2: true, nota3: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true }
+    select: { id: true, status: true, notaRecuperacao: true, estudanteId: true, nota1: true, nota2: true, nota3: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true }
   })
   const porAluno = new Map(notas.map(n => [n.estudanteId, n]))
   return {
@@ -70,7 +72,8 @@ export async function notasAtuais(disciplinaId: string): Promise<{ semestral: bo
     alunos: d.turma.estudantes.map(e => {
       const n = porAluno.get(e.matricula)
       return { matricula: e.matricula, nome: e.nome, nomesAlternativos: e.nomesAlternativos, n1: n?.nota1 ?? null, n2: n?.nota2 ?? null, n3: n?.nota3 ?? null,
-        inf1: !!n?.isDesistenteUnid1, inf2: !!n?.isDesistenteUnid2, inf3: !!n?.isDesistenteUnid3 }
+        inf1: !!n?.isDesistenteUnid1, inf2: !!n?.isDesistenteUnid2, inf3: !!n?.isDesistenteUnid3,
+        notaId: n?.id ?? null, status: n?.status ?? null, rec: n?.notaRecuperacao ?? null }
     })
   }
 }
