@@ -275,6 +275,14 @@ export default async function DashboardPage() {
       visible: session.user.isDirecao || session.user.isSuperuser
     },
     {
+      title: "Dependências",
+      description: "Quem ficou em DP e o acompanhamento",
+      icon: ClipboardList,
+      href: "/dashboard/dependencias",
+      color: "bg-rose-700 hover:bg-rose-800",
+      visible: session.user.isDirecao || session.user.isSuperuser
+    },
+    {
       title: session.user.isSuperuser || session.user.isDirecao ? "Gerenciar Turmas" : "Minhas Turmas",
       description: session.user.isSuperuser || session.user.isDirecao ? "Visualizar e organizar turmas" : "Visualizar turmas e disciplinas",
       icon: Users,

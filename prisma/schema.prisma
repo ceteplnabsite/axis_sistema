@@ -368,6 +368,7 @@ model NotaFinal {
   estudante         Estudante        @relation(fields: [estudanteId], references: [matricula], onDelete: Cascade)
   modifiedBy        User?            @relation("NotaModificador", fields: [modifiedById], references: [id])
   auditorias        NotaFinalAudit[]
+  dependencia       Dependencia?
 
   @@unique([estudanteId, disciplinaId])
   @@index([status])
@@ -771,4 +772,41 @@ model FichaTccAluno {
 
   @@unique([disciplinaId, estudanteId])
   @@map("fichas_tcc_aluno")
+}
+
+/// Dependências (DP) decididas no Conselho, com cópia dos dados de origem: continuam aqui mesmo quando as
+/// turmas do ano são encerradas/apagadas ou o aluno muda de turma. Serve para acompanhar a DP no ano seguinte.
+model Dependencia {
+  id               String    @id @default(cuid())
+  /// Nota de origem (status DEPENDENCIA). Fica null se a nota/turma antiga for apagada; a DP continua.
+  notaFinalId      String?   @unique @map("nota_final_id")
+  matricula        String
+  nomeEstudante    String    @map("nome_estudante")
+  turmaOrigemId    String?   @map("turma_origem_id")
+  turmaOrigem      String    @map("turma_origem")
+  serie            String?
+  modalidade       String?
+  turno            String?
+  curso            String?
+  disciplina       String
+  anoOrigem        Int       @map("ano_origem")
+  media            Float?
+  notaRecuperacao  Float?    @map("nota_recuperacao")
+  /// TCC (TCC do 2º/3º ano) · BASE (Prova Plural) · GERAL (1ª unidade do ano seguinte)
+  categoria        String
+  /// PENDENTE · EM_ANDAMENTO · APROVADO · REPROVADO
+  situacao         String    @default("PENDENTE")
+  professor        String?
+  notaDependencia  Float?    @map("nota_dependencia")
+  observacao       String?
+  /// O Conselho tirou a DP depois que o acompanhamento já tinha começado (a Direção decide o que fazer)
+  conselhoMudou    Boolean   @default(false) @map("conselho_mudou")
+  criadoEm         DateTime  @default(now()) @map("criado_em")
+  atualizadoEm     DateTime  @updatedAt @map("atualizado_em")
+  atualizadoPorNome String?  @map("atualizado_por_nome")
+  notaFinal        NotaFinal? @relation(fields: [notaFinalId], references: [id], onDelete: SetNull)
+
+  @@index([anoOrigem])
+  @@index([matricula])
+  @@map("dependencias")
 }

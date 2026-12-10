@@ -43,12 +43,22 @@ const BASE_COMUM = ['arte', 'biologia', 'educacao fisica', 'filosofia', 'fisica'
 const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 export const ehDisciplinaDaBase = (nome: string) => BASE_COMUM.includes(semAcento(nome))
 
-function orientacaoDependencia(disciplina: string, serie: string | null) {
-  // TCC do 2º e do 3º ano (integrado); o TCC dos módulos do noturno segue a recomendação geral
-  if (ehTcc(disciplina) && ['2', '3'].includes((serie ?? '').trim())) return ORIENTACAO_DP_TCC
-  if (ehDisciplinaDaBase(disciplina)) return ORIENTACAO_DP_BASE
-  return ORIENTACAO_DP
+export type CategoriaDependencia = 'TCC' | 'BASE' | 'GERAL'
+
+/** Como a DP acontece no ano seguinte: TCC do 2º/3º ano (vice-direção a partir de 11/02), base comum
+ *  (Prova Plural) ou geral (1ª unidade). O TCC dos módulos do noturno segue a regra geral. */
+export function categoriaDependencia(disciplina: string, serie: string | null): CategoriaDependencia {
+  if (ehTcc(disciplina) && ['2', '3'].includes((serie ?? '').trim())) return 'TCC'
+  if (ehDisciplinaDaBase(disciplina)) return 'BASE'
+  return 'GERAL'
 }
+
+export const ORIENTACAO_POR_CATEGORIA: Record<CategoriaDependencia, string> = {
+  TCC: ORIENTACAO_DP_TCC, BASE: ORIENTACAO_DP_BASE, GERAL: ORIENTACAO_DP,
+}
+
+const orientacaoDependencia = (disciplina: string, serie: string | null) =>
+  ORIENTACAO_POR_CATEGORIA[categoriaDependencia(disciplina, serie)]
 
 export const ROTULOS_FINAIS: Record<CodigoFinal, string> = {
   AP: 'Aprovado', AR: 'Aprovado na recuperação', AC: 'Aprovado pelo Conselho', DP: 'Dependência',

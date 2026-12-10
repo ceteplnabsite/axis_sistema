@@ -24,6 +24,44 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-10 · Página de Dependências (controle das DPs no ano seguinte)
+
+Situação: em teste (só dev).
+
+Regra da escola: quem fica em DP no Conselho cumpre a dependência no ano seguinte. A vice-direção precisa saber
+quem ficou, em quê e como está cada uma, mesmo depois que as turmas do ano forem encerradas. Há três tipos:
+- TCC do 2º/3º ano: procurar a vice-direção a partir de 11/02;
+- disciplinas da base comum: Prova Plural;
+- demais disciplinas: 1ª unidade do ano seguinte.
+
+O que faz:
+- **Página `/dashboard/dependencias`:** só Direção e admin; tem um card no painel.
+- **Cópia própria de cada DP:** a lista guarda matrícula, nome, turma de origem (série, turno, modalidade), disciplina,
+  média e recuperação. Ela não depende da turma continuar existindo nem do aluno continuar na mesma turma.
+- **Botão "Atualizar com o Conselho"**, que pode rodar várias vezes:
+  - traz as notas com status DEPENDENCIA do ano;
+  - atualiza a cópia das que já estavam;
+  - quando o Conselho desfaz uma DP sem acompanhamento, ela sai da lista;
+  - quando a DP já tinha acompanhamento, fica marcada "o Conselho tirou esta DP" para a Direção conferir ou descartar.
+  - A página avisa quando o Conselho mudou desde a última atualização.
+- **Acompanhamento por DP:** situação (Pendente / Em andamento / Aprovado / Reprovado), professor, nota da DP e
+  observação. Salva ao sair do campo e registra quem alterou.
+- **Organização e exportação:** a lista é agrupada pelos três tipos, com a recomendação dada ao aluno. Tem resumo
+  com contagens, filtros (busca, tipo, turma, turno, situação), planilha CSV do que está filtrado e seletor de ano.
+
+Código:
+- `src/lib/dependencias.ts` (sincronização);
+- `src/app/dashboard/dependencias/` (página, ações, tela);
+- `categoriaDependencia` em `src/lib/boletim.ts`, a mesma regra das recomendações do /resultados.
+
+Banco: tabela nova `dependencias` (`prisma/sql-manual/2026-12-10-dependencias.sql`). `nota_final_id` é único e
+fica nulo (ON DELETE SET NULL) se a nota de origem for apagada; a DP continua.
+
+Para o Áxis geral:
+- os tipos de DP e as recomendações deveriam ser configuráveis por escola (hoje são fixos para o CETEP);
+- a lista de disciplinas da base comum também;
+- as situações do acompanhamento também.
+
 ## 2026-12-10 · Importar a nota da recuperação do SIGEduc
 
 Situação: publicado (main 45a30bb).
