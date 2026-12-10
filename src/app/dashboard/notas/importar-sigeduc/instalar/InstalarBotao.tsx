@@ -55,10 +55,10 @@ export default function InstalarBotao() {
         </div>
         <div className="flex gap-3 items-start bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm text-emerald-900">
           <ShieldCheck size={20} className="shrink-0" />
-          <p>O botão <b>só lê</b> as tabelas que estão na sua tela do SIGEduc (nome, Nota da Unidade e Rec. Final). Ele não clica em nada, não altera nada no SIGEduc e não usa sua senha. No Áxis, nada é salvo sem a sua confirmação.</p>
+          <p>A cada clique o botão busca no Áxis a versão mais nova (por isso não precisa reinstalar quando houver melhorias). Ele <b>só lê</b> as tabelas que estão na sua tela do SIGEduc (nome, Nota da Unidade e Rec. Final). Ele não clica em nada, não altera nada no SIGEduc e não usa sua senha. No Áxis, nada é salvo sem a sua confirmação.</p>
         </div>
         <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-4">
-          <b>Já tinha o botão?</b> Instale de novo (arraste para a barra e apague o antigo): a versão nova também traz a nota da recuperação.
+          <b>Já tinha o botão?</b> Instale de novo (arraste para a barra e apague o antigo): a versão nova traz a nota da recuperação e <b>se atualiza sozinha</b>. Esta é a última vez que você precisa reinstalar.
         </p>
         <p className="text-xs text-slate-400 flex items-center gap-1.5"><Bookmark size={13} /> Se o navegador bloquear a nova aba, permita pop-ups para o site do SIGEduc.</p>
       </main>
