@@ -277,6 +277,10 @@ function ResultadoFinal({ boletim: b, onSair }: { boletim: Boletim; onSair: () =
   const aprovadas = conta(['AP', 'AR', 'AC'])
   const dp = conta(['DP']), co = conta(['CO']), rc = conta(['RC'])
   const semNota = b.disciplinas.filter(d => !d.unidades).length
+  // em cima: as que foram para a recuperação (com a nota e a decisão); embaixo: as já aprovadas pela média
+  const foramRecuperacao = b.disciplinas.filter(d => d.final && d.final.codigo !== 'AP')
+  const aprovadasPelaMedia = b.disciplinas.filter(d => d.final?.codigo === 'AP')
+  const semNotaLista = b.disciplinas.filter(d => !d.final)
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -294,9 +298,21 @@ function ResultadoFinal({ boletim: b, onSair }: { boletim: Boletim; onSair: () =
         </div>
       </div>
 
-      <ul className="space-y-2">
-        {b.disciplinas.map(d => <LinhaFinal key={d.nome} d={d} />)}
-      </ul>
+      {foramRecuperacao.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold text-indigo-900"><Gavel size={15} /> Recuperação e decisão do Conselho</h2>
+          <ul className="space-y-2">{foramRecuperacao.map(d => <LinhaFinal key={d.nome} d={d} />)}</ul>
+        </section>
+      )}
+      {aprovadasPelaMedia.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold text-emerald-800"><CheckCircle2 size={15} /> Aprovadas pela média das unidades</h2>
+          <ul className="space-y-2">{aprovadasPelaMedia.map(d => <LinhaFinal key={d.nome} d={d} />)}</ul>
+        </section>
+      )}
+      {semNotaLista.length > 0 && (
+        <ul className="space-y-2">{semNotaLista.map(d => <LinhaFinal key={d.nome} d={d} />)}</ul>
+      )}
 
       <div className="text-xs text-slate-500 bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
         <p><b className="text-emerald-700">AP</b> aprovado pela média das unidades · <b className="text-emerald-700">AR</b> aprovado na recuperação (nota 5 ou mais) ·{' '}
