@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-10 · Fichas de Avaliação do TCC (3º ano, 4º e 5º módulos)
 
-Situação: publicado (main 62950cf) para o 3º ano; extensão aos 4º e 5º módulos (noturno PROEJA e vespertino subsequente) em teste no dev.
+Situação: publicado — 3º ano em main 62950cf; 4º e 5º módulos (noturno PROEJA e vespertino subsequente) em main 8b729ea.
 
 Regra da escola: os alunos aprovados no TCC recebem uma ficha de avaliação (barema) com 6 critérios e pesos
 2, 2, 1, 2, 1 e 2. A nota de cada critério vem da média do aluno; a nota final da ficha tem que ser igual à média.
