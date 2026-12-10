@@ -6,7 +6,7 @@ import Link from "next/link"
 import { ArrowLeft, Printer, FileText, Info } from "lucide-react"
 import { CRITERIOS_TCC, notaFinal, notaPonderada } from "@/lib/ficha-tcc"
 
-export type AlunoFicha = { matricula: string; nome: string; nota: number; origem: 'MEDIA' | 'RECUPERACAO'; criterios: number[] }
+export type AlunoFicha = { matricula: string; nome: string; nota: number; criterios: number[] }
 export type AlunoFora = { nome: string; motivo: string }
 
 type Salvo = { data: string; titulos: Record<string, string>; orientadores: Record<string, string>; excluidos: string[] }
@@ -80,7 +80,7 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
           <Info size={18} className="text-indigo-600 shrink-0 mt-0.5" />
           <p>
             Sai uma ficha para cada aluno <b>aprovado</b> no TCC. A média do aluno é distribuída nos critérios da ficha
-            e a nota final da ficha é <b>igual à média</b> (quem passou na recuperação usa a nota da recuperação).
+            e a nota final da ficha é <b>igual à média</b>. TCC não tem recuperação: média abaixo de 5,0 vai ao Conselho em Dependência.
             Preencha o título e confira o orientador; isso fica guardado neste computador. Desmarque quem não deve sair.
           </p>
         </div>
@@ -108,7 +108,6 @@ export default function FichasTccClient({ disciplinaId, turmaId, turmaNome, curs
                     </td>
                     <td className="p-3">
                       <span className="font-semibold text-slate-800">{fmt(a.nota)}</span>
-                      {a.origem === 'RECUPERACAO' && <span className="block text-xs text-amber-700">recuperação</span>}
                     </td>
                     <td className="p-3"><input value={s.titulos[a.matricula] ?? ''} onChange={e => mudar('titulos', a.matricula, e.target.value)} placeholder="Título do trabalho"
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-200" /></td>
