@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-15 · Ata impressa trava notas e decisões para professores
 
-Situação: em teste (só dev).
+Situação: publicado (main 08b2fb9).
 
 Regra da escola: depois que a ata do Conselho da turma é impressa, professor não pode mais lançar/alterar nota de unidade, recuperação nem decisão, para não mudar o que o Conselho já decidiu. Direção e superusuário continuam podendo (correções passam por eles).
 
@@ -46,7 +46,7 @@ Para o Áxis geral: configurável por escola (trava ligada/desligada e quem pode
 
 ## 2026-12-15 · Conservado vale mesmo sem nota lançada + aviso de aluno com muitas disciplinas
 
-Situação: em teste (só dev).
+Situação: publicado (main 08b2fb9).
 
 Regra da escola: o Conselho pode decidir Conservado (aluno inteiro) mesmo que falte nota de unidade em alguma disciplina; a nota em branco continua em branco (não vira 0). Aluno com mais de 5 disciplinas no Conselho precisa de atenção redobrada.
 
@@ -62,7 +62,7 @@ Para o Áxis geral: limite de atenção (5) configurável por escola.
 
 ## 2026-12-15 · Quem fez o Conselho e quem imprimiu a ata (marcadores de data e hora)
 
-Situação: em teste (só dev).
+Situação: publicado (main 08b2fb9).
 
 Regra da escola: a lista de turmas do Conselho deve mostrar o que já foi feito e por quem, para a Direção acompanhar e para ter rastro de responsabilidade.
 
