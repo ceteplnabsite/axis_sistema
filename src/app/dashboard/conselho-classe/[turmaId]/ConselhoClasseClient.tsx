@@ -35,6 +35,8 @@ type Destinatario = { nome: string; email: string; ativo: boolean; disciplinas: 
 type ResultadoAviso = { nome: string; email: string; resultado: 'smtp' | 'resend' | 'simulado' | 'erro' | 'inativo' }
 type DadosAviso = { turma: string; destinatarios?: Destinatario[]; resultados?: ResultadoAviso[]; semProfessor: string[] }
 
+/** Acima disso, o aluno ganha um aviso de atenção no Conselho */
+const LIMITE_ATENCAO = 5
 type Categoria = 'decidir' | 'aguardando' | 'resolvido'
 type Filtro = 'todos' | Categoria
 
@@ -186,7 +188,7 @@ export default function ConselhoClasseClient({
 
   const restaurarRascunho = () => {
     if (!rascunhoSalvo) return
-    const validas = new Set(itens.filter(i => i.notaId && i.unidadesFaltando.length === 0).map(i => i.key))
+    const validas = new Set(itens.filter(i => i.notaId).map(i => i.key))
     const filtra = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => validas.has(k)))
     setDecisoes(filtra(rascunhoSalvo.dados.decisoes))
     setRecs(filtra(rascunhoSalvo.dados.recs))
@@ -211,7 +213,13 @@ export default function ConselhoClasseClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [itens, decisoes])
   const statusFinal = (i: ItemConselho) => {
-    if (pendente(i) || i.status === 'APROVADO') return i.status // aprovado pelas unidades não recebe decisão (só aparece por alerta)
+    if (i.status === 'APROVADO') return i.status // aprovado pelas unidades não recebe decisão (só aparece por alerta)
+    if (pendente(i)) {
+      // sem nota lançada o Conselho só decide Conservado (vale para o aluno inteiro; a nota continua em branco, não vira 0)
+      if (i.status === 'DESISTENTE') return i.status
+      if (alunosConservados.has(i.estudanteId)) return 'CONSERVADO'
+      return i.key in decisoes ? decisoes[i.key] : i.status
+    }
     if (i.status !== 'DESISTENTE' && alunosConservados.has(i.estudanteId)) return 'CONSERVADO'
     if (semRecuperacao(i.disciplinaNome)) return i.status === 'DESISTENTE' ? 'DESISTENTE' : 'DEPENDENCIA'
     if (aprovadoNaRecuperacao(recAtual(i))) return 'APROVADO_RECUPERACAO'
@@ -220,10 +228,10 @@ export default function ConselhoClasseClient({
     return i.status
   }
   const categoria = (i: ItemConselho): Categoria =>
-    pendente(i) ? 'aguardando' : RESOLVIDOS.includes(statusFinal(i)) ? 'resolvido' : 'decidir'
+    pendente(i) && statusFinal(i) !== 'CONSERVADO' ? 'aguardando' : RESOLVIDOS.includes(statusFinal(i)) ? 'resolvido' : 'decidir'
 
   const alteracoes = useMemo(() => itens
-    .filter(i => i.notaId && !pendente(i) && i.status !== 'APROVADO')
+    .filter(i => i.notaId && i.status !== 'APROVADO' && (!pendente(i) || i.status === 'CONSERVADO' || statusFinal(i) === 'CONSERVADO' || i.key in decisoes))
     .map(i => ({ item: i, novoStatus: statusFinal(i), novaNotaRec: recAtual(i) }))
     .filter(a => a.novoStatus !== a.item.status || a.novaNotaRec !== a.item.notaRecuperacao),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,9 +357,9 @@ export default function ConselhoClasseClient({
 
   /** Conservado em todas as disciplinas do aluno que passam pelo Conselho (aprovadas na recuperação, em
    *  dependência, aprovadas pelo Conselho, em recuperação). As aprovadas direto pelas unidades, as infrequentes e as
-   *  que aguardam nota não mudam agora — estas acompanham assim que a nota for lançada. */
+   *  que aguardam nota não mudam agora — a nota em branco continua em branco (nunca vira 0). */
   const aplicarConservado = (i: ItemConselho) => {
-    const alvo = itens.filter(x => x.estudanteId === i.estudanteId && x.notaId && !pendente(x) && x.status !== 'APROVADO' && x.status !== 'DESISTENTE')
+    const alvo = itens.filter(x => x.estudanteId === i.estudanteId && x.notaId && x.status !== 'APROVADO' && x.status !== 'DESISTENTE')
     setDecisoes(prev => ({ ...prev, ...Object.fromEntries(alvo.map(x => [x.key, 'CONSERVADO'])) }))
     setEditando(s => { const n = new Set(s); alvo.forEach(x => n.delete(x.key)); return n })
     setConservar(null)
@@ -833,6 +841,8 @@ export default function ConselhoClasseClient({
               const nDecidir = cats.filter(c => c === 'decidir').length
               const nAguardando = cats.filter(c => c === 'aguardando').length
               const tudoResolvido = nDecidir === 0 && nAguardando === 0
+              // aluno com muitas disciplinas no Conselho (fora as aprovadas pelas unidades e as de infrequência): pede atenção
+              const nNoConselho = a.itens.filter(i => i.status !== 'APROVADO' && i.status !== 'DESISTENTE').length
               const itensVisiveis = filtro === 'todos' ? a.itens : a.itens.filter(i => categoria(i) === filtro)
               return (
                 <article key={a.id} className="bg-white rounded-xl border-2 border-slate-300 shadow-sm overflow-clip">
@@ -841,7 +851,12 @@ export default function ConselhoClasseClient({
                       <span className="w-6 text-right text-sm text-slate-400 tabular-nums">{String(idx + 1).padStart(2, '0')}</span>
                       <h3 className="text-lg font-bold uppercase tracking-wide text-white">{a.nome}</h3>
                     </div>
-                    <div className="flex flex-wrap gap-3 text-xs text-slate-200">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200">
+                      {nNoConselho > LIMITE_ATENCAO && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 text-slate-900 font-bold px-3 py-1" title={`Aluno com mais de ${LIMITE_ATENCAO} disciplinas para resolver no Conselho`}>
+                          <AlertTriangle size={13} />ATENÇÃO: {nNoConselho} disciplinas no Conselho
+                        </span>
+                      )}
                       {nDecidir > 0 && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-pink-500" />{nDecidir} para decidir</span>}
                       {nAguardando > 0 && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />{nAguardando} aguardando nota</span>}
                       {tudoResolvido && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Resolvido</span>}
@@ -924,7 +939,7 @@ export default function ConselhoClasseClient({
                               defaultValue={rec === null || rec === undefined ? '' : rec === -1 ? 'NR' : String(rec)}
                               onBlur={e => mudarRec(i, e.target.value)}
                               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                              disabled={bloqueado || cat === 'aguardando' || i.status === 'APROVADO' || semRecuperacao(i.disciplinaNome)}
+                              disabled={bloqueado || cat === 'aguardando' || pendente(i) || i.status === 'APROVADO' || semRecuperacao(i.disciplinaNome)}
                               placeholder="—"
                               title={semRecuperacao(i.disciplinaNome) ? 'TCC não tem recuperação' : undefined}
                               inputMode="decimal"
@@ -935,8 +950,13 @@ export default function ConselhoClasseClient({
                           {/* decisão */}
                           <div className="col-span-full xl:col-span-1 flex items-center">
                             {cat === 'aguardando' ? (
-                              <SeloStatus tom="amber" texto={`Falta nota: ${unidadesTexto(i.unidadesFaltando)} unid.`}
-                                acao={ehDirecao && !encerrada ? { texto: 'Lançar nota', onClick: () => setEditarNotas(i) } : undefined} />
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <SeloStatus tom="amber" texto={`Falta nota: ${unidadesTexto(i.unidadesFaltando)} unid.`}
+                                  acao={ehDirecao && !encerrada ? { texto: 'Lançar nota', onClick: () => setEditarNotas(i) } : undefined} />
+                                {!bloqueado && i.status !== 'DESISTENTE' && (
+                                  <button type="button" onClick={() => setConservar(i)} className="text-xs font-medium text-rose-700 underline underline-offset-2 hover:text-rose-900">Conservar o aluno</button>
+                                )}
+                              </div>
                             ) : final === 'APROVADO' ? (
                               <SeloStatus tom="emerald" texto="Aprovado" detalhe="média ≥ 5" />
                             ) : final === 'APROVADO_RECUPERACAO' ? (

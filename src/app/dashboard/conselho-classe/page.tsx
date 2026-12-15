@@ -82,6 +82,7 @@ async function getTurmasComConselho(session: any) {
         itens++
         const n = porDisc.get(d.id)
         if (n?.status === 'APROVADO') continue
+        if (n?.status === 'CONSERVADO') continue // Conservado vale mesmo sem nota lançada
         if (!n || unidadesFaltando(n, semestral).length > 0) { ag = true; itensAguardando++ }
         else if (!RESOLVIDOS.includes(n.status)) de = true
       }
