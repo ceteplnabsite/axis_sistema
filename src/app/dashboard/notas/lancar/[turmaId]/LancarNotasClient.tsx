@@ -62,7 +62,8 @@ export default function LancarNotasTurmaClient({
   turmaNome,
   modalidade,
   serie,
-  turmaEncerrada = false,
+  turmaEncerrada: encerradaProp = false,
+  ataTravada = false,
   disciplinas,
   estudantes
 }: {
@@ -71,9 +72,12 @@ export default function LancarNotasTurmaClient({
   modalidade?: string | null
   serie?: string | null
   turmaEncerrada?: boolean
+  /** Ata do Conselho impressa: professor só consulta (a Direção pode liberar) */
+  ataTravada?: boolean
   disciplinas: Disciplina[]
   estudantes: Estudante[]
 }) {
+  const turmaEncerrada = encerradaProp || ataTravada
   const isSemestral = modalidade === 'PROEJA' || modalidade === 'SUBSEQUENTE' || modalidade === 'PROSUB'
   const UNIDADES = isSemestral ? ['1', '2'] : ['1', '2', '3']
 
@@ -279,7 +283,7 @@ export default function LancarNotasTurmaClient({
         {turmaEncerrada && (
           <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3 text-amber-800">
             <AlertCircle size={20} className="shrink-0" />
-            <span className="text-sm font-medium">Esta turma está ENCERRADA — o lançamento de notas está bloqueado.</span>
+            <span className="text-sm font-medium">{ataTravada && !encerradaProp ? 'A ata do Conselho desta turma já foi impressa — as notas estão travadas para consulta. Procure a Direção se precisar corrigir algo.' : 'Esta turma está ENCERRADA — o lançamento de notas está bloqueado.'}</span>
           </div>
         )}
 

@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
+import { eventoAta } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import LancarNotasClient from "./LancarNotasClient"
 
@@ -75,12 +76,15 @@ export default async function LancarNotasTurmaPage({
     redirect("/dashboard/notas")
   }
 
+  const ataTravada = !session.user.isSuperuser && !session.user.isDirecao && !!(await eventoAta(turmaId))?.travada
+
   return (
     <LancarNotasClient
       turmaId={turma.id}
       turmaNome={turma.nome}
       modalidade={turma.modalidade}
       serie={turma.serie}
+      ataTravada={ataTravada}
       turmaEncerrada={turma.status === 'ENCERRADA'}
       disciplinas={turma.disciplinas}
       estudantes={turma.estudantes}
