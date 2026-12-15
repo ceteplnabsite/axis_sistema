@@ -69,7 +69,9 @@ export async function POST(request: NextRequest) {
       }
 
       const faltando = unidadesFaltando(notaOriginal, isTurmaSemestral(notaOriginal.disciplina.turma.modalidade))
-      if (faltando.length) {
+      // Sem nota lançada só cabe Conservado (decisão do aluno inteiro; a nota fica em branco) ou desfazê-lo
+      const semNotaOk = d.novoStatus === 'CONSERVADO' || (notaOriginal.status === 'CONSERVADO' && d.novoStatus === 'RECUPERACAO')
+      if (faltando.length && !semNotaOk) {
         throw new ErroValidacao(409, `${alvo}: falta lançar a nota da ${faltando.map(u => `${u}ª`).join(' e ')} unidade — o Conselho só decide com todas as notas lançadas`)
       }
 
