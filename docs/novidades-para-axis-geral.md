@@ -36,7 +36,9 @@ Código: `bloqueioPorAta` em `src/lib/permissions.ts`; aplicado em `api/notas/la
 
 Banco: nada novo (usa `audit_logs`).
 
-Para o Áxis geral: configurável por escola (trava ligada/desligada e quem pode reabrir); falta uma ação "reabrir ata" para a Direção.
+Reabrir: dentro do Conselho da turma, a Direção/superusuário vê o aviso "Ata impressa… travadas para professores" e o botão "Liberar edição de notas" (com confirmação). A liberação é registrada (`ATA_REABERTA`, quem e quando) e vale até a ata ser impressa de novo, que trava outra vez. A trava lê sempre o último evento (impressa × reaberta).
+
+Para o Áxis geral: configurável por escola (trava ligada/desligada e quem pode reabrir).
 
 ---
 

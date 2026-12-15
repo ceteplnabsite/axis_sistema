@@ -75,11 +75,13 @@ const unidadesTexto = (us: number[]) => us.map(u => `${u}ª`).join(', ').replace
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n === -1 ? 'NR' : n.toFixed(1))
 
 export default function ConselhoClasseClient({
-  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, itens, rascunhoServidor, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
+  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, estadoAta, itens, rascunhoServidor, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
 }: {
   turmaId: string
   turmaNome: string
   usuarioNome?: string
+  /** Último evento da ata: impressa (notas travadas para professores) ou reaberta pela Direção */
+  estadoAta?: { travada: boolean; em: string; por: string | null } | null
   turmaCurso?: string | null
   turmaTurno?: string | null
   semestral: boolean
@@ -442,6 +444,17 @@ export default function ConselhoClasseClient({
   const chavePresentes = `axis:conselho:presentes:${turmaId}`
   const [ataAberta, setAtaAberta] = useState(false)
   const [ataBloqueada, setAtaBloqueada] = useState(false)
+  const [liberando, setLiberando] = useState<'confirmar' | 'enviando' | null>(null)
+  const liberarEdicao = async () => {
+    setLiberando('enviando')
+    try {
+      const r = await fetch('/api/conselho-classe/ata-impressa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turmaId, acao: 'liberar' }) })
+      if (!r.ok) throw new Error()
+      setMensagem({ tipo: 'ok', texto: 'Edição de notas liberada para os professores desta turma. Ao imprimir a ata de novo, trava outra vez.' })
+      router.refresh()
+    } catch { setMensagem({ tipo: 'erro', texto: 'Não foi possível liberar a edição. Tente de novo.' }) }
+    setLiberando(null)
+  }
   const [presentes, setPresentes] = useState<Set<string>>(new Set())
   const [dataReuniao, setDataReuniao] = useState('')
   const [impressoEm, setImpressoEm] = useState('')
@@ -467,7 +480,7 @@ export default function ConselhoClasseClient({
     if (temCasoAberto) { setAtaAberta(false); setAtaBloqueada(true); return }
     setAtaAberta(false); setImpressoEm(new Date().toLocaleString('pt-BR'))
     // registra quem imprimiu e quando (aparece na lista de turmas)
-    fetch('/api/conselho-classe/ata-impressa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turmaId }) }).catch(() => {})
+    fetch('/api/conselho-classe/ata-impressa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turmaId }) }).then(() => router.refresh()).catch(() => {})
     setTimeout(() => {
       const t = document.title
       document.title = `Ata-Conselho-${turmaNome.replace(/\s+/g, '-')}`
@@ -710,6 +723,23 @@ export default function ConselhoClasseClient({
               <Lock size={18} /> <span className="font-medium">Turma encerrada — somente consulta. Decisões não podem mais ser alteradas.</span>
             </div>
           )}
+
+          {estadoAta && !encerrada && (estadoAta.travada ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-slate-300 border-l-4 border-l-slate-800">
+              <div className="flex items-start gap-3 text-slate-800">
+                <Lock size={18} className="shrink-0 mt-0.5" />
+                <span>Ata impressa em <b>{estadoAta.em}</b>{estadoAta.por && <> por <b>{estadoAta.por}</b></>}. <b>Notas e decisões estão travadas para os professores</b>; só a Direção altera.</span>
+              </div>
+              {ehDirecao && (
+                <button type="button" onClick={() => setLiberando('confirmar')} className="shrink-0 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">Liberar edição de notas</button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900">
+              <Info size={18} className="shrink-0 mt-0.5" />
+              <span>Edição de notas <b>liberada</b> aos professores em {estadoAta.em}{estadoAta.por && <> por {estadoAta.por}</>}. Imprimir a ata de novo trava outra vez.</span>
+            </div>
+          ))}
 
           {rascunhoSalvo && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-slate-300 border-l-4 border-l-pink-500">
@@ -1126,6 +1156,16 @@ export default function ConselhoClasseClient({
         )}
 
         {/* Modal: conservado (vale para o aluno inteiro) */}
+        {liberando && (
+          <Modal titulo="Liberar edição de notas?" subtitulo={turmaNome} onClose={() => liberando === 'confirmar' && setLiberando(null)}>
+            <p className="text-slate-700">Os professores desta turma poderão lançar e alterar notas, recuperação e decisões de novo. Isso pode mudar o resultado já decidido pelo Conselho.</p>
+            <p className="mt-2 text-slate-700">A liberação fica registrada (quem e quando). Ao <b>imprimir a ata de novo</b>, a turma trava outra vez.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" disabled={liberando === 'enviando'} onClick={() => setLiberando(null)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-100">Cancelar</button>
+              <button type="button" disabled={liberando === 'enviando'} onClick={liberarEdicao} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50">{liberando === 'enviando' ? 'Liberando…' : 'Liberar edição'}</button>
+            </div>
+          </Modal>
+        )}
         {conservar && (
           <Modal titulo="Conservar o aluno?" subtitulo={conservar.estudanteNome} onClose={() => setConservar(null)}>
             <p className="text-slate-700">Conservado vale para o <b>aluno inteiro</b>: todas as disciplinas dele que passam pelo Conselho ficam <b>Conservado</b>, inclusive as aprovadas na recuperação. Não há Dependência para quem é conservado.</p>
