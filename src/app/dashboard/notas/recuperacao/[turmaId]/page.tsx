@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
+import { eventoAta } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import RecuperacaoClient from "./RecuperacaoClient"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
@@ -99,10 +100,13 @@ export default async function RecuperacaoTurmaPage({
     redirect("/dashboard/notas/recuperacao")
   }
 
+  const ataTravada = !session.user.isSuperuser && !session.user.isDirecao && !!(await eventoAta(turmaId))?.travada
+
   return (
     <RecuperacaoClient
       turmaId={data.turma.id}
       turmaNome={data.turma.nome}
+      ataTravada={ataTravada}
       turmaEncerrada={data.turma.status === 'ENCERRADA'}
       notasRecuperacao={data.notasRecuperacao}
       aguardandoUnidades={data.aguardandoUnidades}

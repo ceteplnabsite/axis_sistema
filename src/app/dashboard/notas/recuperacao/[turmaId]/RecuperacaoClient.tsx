@@ -37,7 +37,8 @@ interface NotaRecuperacao {
 export default function RecuperacaoTurmaClient({
   turmaId,
   turmaNome,
-  turmaEncerrada = false,
+  turmaEncerrada: encerradaProp = false,
+  ataTravada = false,
   notasRecuperacao,
   aguardandoUnidades = {},
   disciplinas
@@ -45,10 +46,13 @@ export default function RecuperacaoTurmaClient({
   turmaId: string
   turmaNome: string
   turmaEncerrada?: boolean
+  /** Ata do Conselho impressa: professor só consulta (a Direção pode liberar) */
+  ataTravada?: boolean
   notasRecuperacao: NotaRecuperacao[]
   aguardandoUnidades?: Record<string, number>
   disciplinas: { id: string; nome: string }[]
 }) {
+  const turmaEncerrada = encerradaProp || ataTravada
   const router = useRouter()
   const [disciplinaSelecionada, setDisciplinaSelecionada] = useState("")
   const [loading, setLoading] = useState(false)
@@ -167,7 +171,7 @@ export default function RecuperacaoTurmaClient({
         {turmaEncerrada && (
           <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-3 text-amber-800">
             <AlertCircle size={20} className="shrink-0" />
-            <span className="text-sm font-medium">Esta turma está ENCERRADA — o lançamento de recuperação final está bloqueado.</span>
+            <span className="text-sm font-medium">{ataTravada && !encerradaProp ? 'A ata do Conselho desta turma já foi impressa — a recuperação está travada para consulta. Procure a Direção se precisar corrigir algo.' : 'Esta turma está ENCERRADA — o lançamento de recuperação final está bloqueado.'}</span>
           </div>
         )}
 
