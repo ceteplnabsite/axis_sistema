@@ -24,6 +24,22 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-15 · Ata impressa trava notas e decisões para professores
+
+Situação: em teste (só dev).
+
+Regra da escola: depois que a ata do Conselho da turma é impressa, professor não pode mais lançar/alterar nota de unidade, recuperação nem decisão, para não mudar o que o Conselho já decidiu. Direção e superusuário continuam podendo (correções passam por eles).
+
+O que faz: o registro da impressão (`ATA_IMPRESSA`, ver entrada do marcador de ata) vira a trava. Os lançamentos de professor na turma recebem a mensagem "A ata do Conselho desta turma já foi impressa…" (HTTP 403).
+
+Código: `bloqueioPorAta` em `src/lib/permissions.ts`; aplicado em `api/notas/lancar`, `api/notas/recuperacao`, `api/conselho-classe` e nas ações de `notas/importar-sigeduc/actions.ts`.
+
+Banco: nada novo (usa `audit_logs`).
+
+Para o Áxis geral: configurável por escola (trava ligada/desligada e quem pode reabrir); falta uma ação "reabrir ata" para a Direção.
+
+---
+
 ## 2026-12-15 · Conservado vale mesmo sem nota lançada + aviso de aluno com muitas disciplinas
 
 Situação: em teste (só dev).

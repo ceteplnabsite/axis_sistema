@@ -2,7 +2,7 @@
 
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { canGradeDisciplina } from '@/lib/permissions'
+import { canGradeDisciplina, bloqueioPorAta } from '@/lib/permissions'
 import { isTurmaSemestral } from '@/lib/conselho'
 import { casarNomes, nomeSemLigacoes, nomesDoAluno, normalizarNome, semelhancaComponente } from '@/lib/sigeduc'
 import { normalizarMatricula } from '@/lib/boletim'
@@ -57,6 +57,7 @@ export async function notasAtuais(disciplinaId: string): Promise<{ semestral: bo
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const d = await prisma.disciplina.findUnique({
     where: { id: disciplinaId },
     select: { nome: true, turma: { select: { id: true, nome: true, modalidade: true, status: true, estudantes: { select: { matricula: true, nome: true, nomesAlternativos: true }, orderBy: { nome: 'asc' } } } } }
@@ -144,6 +145,7 @@ export async function planejarMudancasTurma(disciplinaId: string, nomesSigeduc: 
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const alvo = await turmaDaDisciplina(disciplinaId)
   if (!alvo) return { erro: 'Turma não encontrada' }
   if (alvo.status === 'ENCERRADA') return { entrar: [], sair: [], duvidas: [], naoEncontrados: [], suspeita: null, podeConfirmarSuspeita: false }
@@ -187,6 +189,7 @@ export async function aplicarMudancasTurma(disciplinaId: string, entrar: string[
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const alvo = await turmaDaDisciplina(disciplinaId)
   if (!alvo || alvo.status === 'ENCERRADA') return { erro: 'Turma não encontrada ou encerrada' }
 
@@ -240,6 +243,7 @@ export async function verificarMatricula(disciplinaId: string, matricula: string
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const mat = validarMatricula(matricula)
   if (!mat) return { erro: 'Matrícula inválida: digite só os números (como aparece na lista de assinatura do SIGEduc).' }
   const alvo = await turmaDaDisciplina(disciplinaId)
@@ -263,6 +267,7 @@ export async function identificarEstudante(disciplinaId: string, nomeSigeduc: st
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const mat = validarMatricula(matricula)
   const nome = limparNomeSigeduc(nomeSigeduc)
   if (!mat) return { erro: 'Matrícula inválida' }
@@ -316,6 +321,7 @@ export async function alertasAbertos(disciplinaId: string): Promise<AlertaMarcad
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const r = await prisma.alertaNotaSigeduc.findMany({ where: { disciplinaId, resolvidoEm: null }, select: { estudanteId: true, unidade: true } })
   return r.map(a => ({ matricula: a.estudanteId, unidade: a.unidade }))
 }
@@ -325,6 +331,7 @@ export async function marcarNotaAlterada(disciplinaId: string, matricula: string
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   if (![1, 2, 3].includes(unidade)) return { erro: 'Unidade inválida' }
   const ok = (v: number | null) => v === null || (typeof v === 'number' && v >= 0 && v <= 10)
   if (!ok(notaAxis) || !ok(notaSigeduc)) return { erro: 'Nota inválida' }
@@ -348,6 +355,7 @@ export async function desmarcarNotaAlterada(disciplinaId: string, matricula: str
   const session = await auth()
   if (!session?.user) return { erro: 'Não autorizado' }
   if (!await canGradeDisciplina(session.user, disciplinaId)) return { erro: 'Você não lança notas nesta disciplina' }
+  { const travada = await bloqueioPorAta(session.user, disciplinaId); if (travada) return { erro: travada } }
   const gestao = session.user.isSuperuser || session.user.isDirecao
   const abertos = await prisma.alertaNotaSigeduc.findMany({ where: { estudanteId: matricula, disciplinaId, unidade, resolvidoEm: null }, select: { id: true, informadoPorId: true } })
   const meus = abertos.filter(a => gestao || a.informadoPorId === session.user.id)

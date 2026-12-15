@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { StatusNota } from '@prisma/client'
-import { canGradeDisciplina } from '@/lib/permissions'
+import { canGradeDisciplina, bloqueioPorAta } from '@/lib/permissions'
 import { semRecuperacao, STATUS_DECISAO_CONSELHO, aprovadoNaRecuperacao, isTurmaSemestral, unidadesFaltando } from '@/lib/conselho'
 
 export const runtime = 'nodejs'
@@ -64,6 +64,8 @@ export async function POST(request: NextRequest) {
       if (!(await canGradeDisciplina(session.user, notaOriginal.disciplinaId))) {
         throw new ErroValidacao(403, `Sem permissão para registrar decisão de conselho em ${notaOriginal.disciplina.nome}`)
       }
+      const travada = await bloqueioPorAta(session.user, notaOriginal.disciplinaId)
+      if (travada) throw new ErroValidacao(403, travada)
       if (notaOriginal.disciplina.turma.status === 'ENCERRADA') {
         throw new ErroValidacao(403, 'Turma encerrada — não é possível registrar decisões de conselho')
       }

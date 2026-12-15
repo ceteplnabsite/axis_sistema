@@ -26,3 +26,20 @@ export async function canGradeDisciplina(user: GradingUser, disciplinaId: string
 
   return !!disciplina && disciplina.usuariosPermitidos.length > 0
 }
+
+export const MSG_ATA_IMPRESSA = 'A ata do Conselho desta turma já foi impressa: as notas e decisões ficam travadas para professores. Procure a Direção se precisar corrigir algo.'
+
+/**
+ * Trava depois do Conselho: com a ata da turma impressa (registro ATA_IMPRESSA no AuditLog), só Direção e
+ * superusuário alteram notas, recuperação ou decisões — para o professor não mudar o que o Conselho já decidiu.
+ * Devolve a mensagem de bloqueio, ou null se pode seguir.
+ */
+export async function bloqueioPorAta(user: GradingUser, disciplinaId: string): Promise<string | null> {
+  if (!user || user.isSuperuser || user.isDirecao) return null
+  const d = await prisma.disciplina.findUnique({ where: { id: disciplinaId }, select: { turmaId: true } })
+  if (!d) return null
+  const n = await prisma.auditLog.count({
+    where: { entityType: 'CONSELHO', entityId: d.turmaId, details: { contains: 'ATA_IMPRESSA' } }
+  })
+  return n > 0 ? MSG_ATA_IMPRESSA : null
+}

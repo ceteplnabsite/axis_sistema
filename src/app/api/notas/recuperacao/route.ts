@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { StatusNota } from '@prisma/client'
 import { logAudit } from '@/lib/audit'
-import { canGradeDisciplina } from '@/lib/permissions'
+import { canGradeDisciplina, bloqueioPorAta } from '@/lib/permissions'
 import { semRecuperacao, aprovadoNaRecuperacao, isTurmaSemestral, statusProtegido, unidadesFaltando } from '@/lib/conselho'
 
 export const runtime = 'nodejs'
@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
       if (!(await canGradeDisciplina(session.user, notaOriginal.disciplinaId))) {
         throw new Error('Sem permissão para lançar recuperação nesta disciplina')
       }
+      const travada = await bloqueioPorAta(session.user, notaOriginal.disciplinaId)
+      if (travada) throw new Error(travada)
       const [student, discipline] = await Promise.all([
         prisma.estudante.findUnique({ where: { matricula: notaOriginal.estudanteId }, select: { nome: true } }),
         prisma.disciplina.findUnique({ where: { id: notaOriginal.disciplinaId }, select: { nome: true, turma: { select: { status: true, modalidade: true } } } })
@@ -134,7 +136,7 @@ export async function POST(request: NextRequest) {
     if (error.message.includes('Notas pendentes')) {
       return NextResponse.json({ message: error.message }, { status: 409 })
     }
-    if (error.message.includes('Sem permissão') || error.message.includes('Turma encerrada')) {
+    if (error.message.includes('Sem permissão') || error.message.includes('Turma encerrada') || error.message.includes('ata do Conselho')) {
       return NextResponse.json({ message: error.message }, { status: 403 })
     }
 
