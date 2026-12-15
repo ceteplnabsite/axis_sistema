@@ -24,6 +24,22 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-15 · Quem fez o Conselho e quem imprimiu a ata (marcadores de data e hora)
+
+Situação: em teste (só dev).
+
+Regra da escola: a lista de turmas do Conselho deve mostrar o que já foi feito e por quem, para a Direção acompanhar e para ter rastro de responsabilidade.
+
+O que faz: cada turma na lista mostra "Última decisão em dd/mm hh:mm · por Fulano" (vira "Conselho feito em…" quando a turma está fechada) e "Ata impressa em dd/mm hh:mm · por Fulano". A ata impressa passa a trazer "Impresso em … por <nome de quem imprimiu>". A impressão é registrada quando o usuário confirma a impressão (só com todos os casos resolvidos).
+
+Código: `src/app/api/conselho-classe/ata-impressa/route.ts` (novo), `conselho-classe/page.tsx` (consulta das últimas marcas), `ConselhoClasseList.tsx`, `[turmaId]/ConselhoClasseClient.tsx`.
+
+Banco: sem tabela nova. Usa o `audit_logs` já existente: decisões (`entity_type=NOTA`, `context=CONSELHO`) e impressão (`entity_type=CONSELHO`, `context=ATA_IMPRESSA`).
+
+Para o Áxis geral: incorporar como está; o texto "Conselho feito" pode ser configurável por escola.
+
+---
+
 ## 2026-12-15 · Conservado vale para o aluno inteiro (Conselho de Classe)
 
 Situação: publicado (main d3833a6; ata só com tudo resolvido e leitura da tela: main 7275d02).

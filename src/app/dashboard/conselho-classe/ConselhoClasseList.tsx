@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { Search, ChevronRight, BarChart3, Mail, Loader2, X, CheckCircle2, AlertTriangle } from "lucide-react"
+import { Search, ChevronRight, BarChart3, Mail, Loader2, X, CheckCircle2, AlertTriangle, Gavel, Printer } from "lucide-react"
 
 export interface TurmaProcessada {
   id: string
@@ -17,6 +17,8 @@ export interface TurmaProcessada {
   percentualLancado: number
   situacao: 'esperando' | 'pronta' | 'fechada'
   isResolvido: boolean
+  ultimaDecisao: { em: string; por: string } | null
+  ataImpressa: { em: string; por: string } | null
 }
 
 type Situacao = TurmaProcessada['situacao']
@@ -168,6 +170,12 @@ export default function ConselhoClasseList({ turmas, ehDirecao }: { turmas: Turm
                 {t.alunosParaDecidir > 0 && <span className="text-rose-700">{t.alunosParaDecidir} para decidir</span>}
                 {t.situacao === 'fechada' && <span className="text-emerald-700">{t.totalAlunosResolvidos} alunos resolvidos</span>}
                 {t.alertasSigeduc > 0 && <span className="inline-flex items-center gap-1 text-rose-700" title="Notas que professores informaram terem sido alteradas no SIGEduc"><AlertTriangle size={12} />{t.alertasSigeduc} nota{t.alertasSigeduc > 1 ? 's' : ''} alterada{t.alertasSigeduc > 1 ? 's' : ''} no SIGEduc</span>}
+                {(t.ultimaDecisao || t.ataImpressa) && (
+                  <div className="mt-1.5 space-y-0.5 text-slate-500">
+                    {t.ultimaDecisao && <p className="flex items-center gap-1"><Gavel size={12} className="shrink-0" />{t.situacao === 'fechada' ? 'Conselho feito' : 'Última decisão'} em {t.ultimaDecisao.em} · por {t.ultimaDecisao.por}</p>}
+                    {t.ataImpressa && <p className="flex items-center gap-1 text-emerald-700"><Printer size={12} className="shrink-0" />Ata impressa em {t.ataImpressa.em} · por {t.ataImpressa.por}</p>}
+                  </div>
+                )}
               </div>
               <ChevronRight size={18} className="text-slate-400 justify-self-end" />
             </Link>
