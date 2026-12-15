@@ -432,6 +432,7 @@ export default function ConselhoClasseClient({
   const hojeISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
   const chavePresentes = `axis:conselho:presentes:${turmaId}`
   const [ataAberta, setAtaAberta] = useState(false)
+  const [ataBloqueada, setAtaBloqueada] = useState(false)
   const [presentes, setPresentes] = useState<Set<string>>(new Set())
   const [dataReuniao, setDataReuniao] = useState('')
   const [impressoEm, setImpressoEm] = useState('')
@@ -444,7 +445,17 @@ export default function ConselhoClasseClient({
   }, [chavePresentes])
   const mudarPresentes = (n: Set<string>) => { setPresentes(n); try { localStorage.setItem(chavePresentes, JSON.stringify([...n])) } catch { /* ignora */ } }
 
+  // A ata só sai com todos os casos resolvidos: nenhuma disciplina para decidir e nenhuma aguardando nota
+  // (turma encerrada não tem mais como resolver, então não trava)
+  const casosAbertos = encerrada ? { decidir: 0, aguardando: 0, alunos: 0 } : {
+    decidir: contagem.decidir, aguardando: contagem.aguardando,
+    alunos: new Set(itens.filter(i => categoria(i) !== 'resolvido').map(i => i.estudanteId)).size,
+  }
+  const temCasoAberto = casosAbertos.decidir + casosAbertos.aguardando > 0
+  const pedirAta = () => { if (temCasoAberto) setAtaBloqueada(true); else setAtaAberta(true) }
+
   const imprimir = () => {
+    if (temCasoAberto) { setAtaAberta(false); setAtaBloqueada(true); return }
     setAtaAberta(false); setImpressoEm(new Date().toLocaleString('pt-BR'))
     setTimeout(() => {
       const t = document.title
@@ -513,10 +524,19 @@ export default function ConselhoClasseClient({
           .print-only { display: block !important; }
         }
         .print-only { display: none; }
+        @media print { .ata-bloqueada { display: none !important; } }
       `}</style>
 
+      {temCasoAberto && (
+        <div className="print-only bg-white text-black p-10" style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: '14pt' }}>
+          <p style={{ fontWeight: 700, fontSize: '18pt' }}>Ata não disponível</p>
+          <p className="mt-4">Ainda há casos a resolver no Conselho da turma {turmaNome}: {casosAbertos.decidir} disciplina(s) para decidir e {casosAbertos.aguardando} aguardando nota.</p>
+          <p className="mt-2">Resolva todos os casos no sistema para imprimir a ata.</p>
+        </div>
+      )}
+
       {/* ───────── Impressão: ata no padrão da escola + tabela ───────── */}
-      <div className="print-only bg-white text-black">
+      <div className={`print-only bg-white text-black${temCasoAberto ? ' ata-bloqueada' : ''}`}>
         <div className="pagina-ata" style={{ fontFamily: '"Times New Roman", Times, serif', fontSize: '12pt', lineHeight: 1.5 }}>
           <div className="flex items-center justify-between gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -666,7 +686,7 @@ export default function ConselhoClasseClient({
               <button type="button" onClick={() => setMostrarGuia(v => !v)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-100">
                 <Info size={16} /> Como funciona
               </button>
-              <button type="button" onClick={() => setAtaAberta(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-100">
+              <button type="button" onClick={pedirAta} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-100">
                 <Printer size={16} /> Imprimir ata
               </button>
             </div>
@@ -984,6 +1004,28 @@ export default function ConselhoClasseClient({
           />
         )}
 
+        {/* Modal: ata bloqueada enquanto houver caso a resolver */}
+        {ataBloqueada && (
+          <Modal titulo="Resolva os casos antes de imprimir a ata" subtitulo={turmaNome} onClose={() => setAtaBloqueada(false)}>
+            {temCasoAberto ? (
+              <>
+                <p className="text-slate-700">A ata só pode ser impressa quando <b>todos os casos estiverem resolvidos</b>. Ainda falta:</p>
+                <ul className="mt-3 space-y-1.5 text-slate-800">
+                  {casosAbertos.decidir > 0 && <li className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-pink-500" /><b>{casosAbertos.decidir}</b> disciplina(s) para o Conselho decidir</li>}
+                  {casosAbertos.aguardando > 0 && <li className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /><b>{casosAbertos.aguardando}</b> disciplina(s) aguardando nota</li>}
+                </ul>
+                <p className="text-sm text-slate-500 mt-3">São {casosAbertos.alunos} estudante(s). Decida cada caso (ou lance a nota que falta) e tente de novo.</p>
+              </>
+            ) : (
+              <p className="text-slate-700">Tudo resolvido. Pode imprimir a ata.</p>
+            )}
+            <div className="flex justify-end gap-2 pt-5">
+              <button type="button" onClick={() => setAtaBloqueada(false)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-100">{temCasoAberto ? 'Entendi, vou resolver' : 'Fechar'}</button>
+              {!temCasoAberto && <button type="button" onClick={() => { setAtaBloqueada(false); setAtaAberta(true) }} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800">Continuar</button>}
+            </div>
+          </Modal>
+        )}
+
         {/* Modal: ata — professores presentes, data e curso */}
         {ataAberta && (
           <Modal titulo="Imprimir ata do Conselho" subtitulo={`${turmaNome} · marque os professores presentes`} onClose={() => setAtaAberta(false)}>
@@ -1022,7 +1064,7 @@ export default function ConselhoClasseClient({
               <p className="text-xs text-slate-500">A ata segue o modelo da escola: aprovados, aprovados com dependência e sem avanço saem das decisões registradas. Depois vem o quadro por disciplina. Os presentes saem com linha para assinatura.</p>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setAtaAberta(false)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100">Cancelar</button>
-                <button type="button" onClick={imprimir} disabled={!presentes.size && professoresTurma.length > 0}
+                <button type="button" onClick={imprimir} disabled={(!presentes.size && professoresTurma.length > 0) || temCasoAberto}
                   className="px-5 py-2.5 rounded-xl bg-slate-900 text-white flex items-center gap-2 disabled:opacity-40"><Printer size={16} /> Imprimir ata</button>
               </div>
               {!presentes.size && professoresTurma.length > 0 && <p className="text-xs text-amber-700 text-right">Marque pelo menos um professor presente.</p>}
