@@ -144,6 +144,7 @@ export default async function ConselhoClasseTurmaPage({
       semestral={data.semestral}
       encerrada={data.turma.status === 'ENCERRADA'}
       ehDirecao={!!(session.user.isSuperuser || session.user.isDirecao)}
+      usuarioNome={session.user.name ?? undefined}
       itens={data.itens}
       estudantesTurma={data.estudantesTurma}
       professoresTurma={data.professoresTurma}

@@ -73,10 +73,11 @@ const unidadesTexto = (us: number[]) => us.map(u => `${u}ª`).join(', ').replace
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n === -1 ? 'NR' : n.toFixed(1))
 
 export default function ConselhoClasseClient({
-  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, itens, rascunhoServidor, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
+  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, itens, rascunhoServidor, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
 }: {
   turmaId: string
   turmaNome: string
+  usuarioNome?: string
   turmaCurso?: string | null
   turmaTurno?: string | null
   semestral: boolean
@@ -457,6 +458,8 @@ export default function ConselhoClasseClient({
   const imprimir = () => {
     if (temCasoAberto) { setAtaAberta(false); setAtaBloqueada(true); return }
     setAtaAberta(false); setImpressoEm(new Date().toLocaleString('pt-BR'))
+    // registra quem imprimiu e quando (aparece na lista de turmas)
+    fetch('/api/conselho-classe/ata-impressa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turmaId }) }).catch(() => {})
     setTimeout(() => {
       const t = document.title
       document.title = `Ata-Conselho-${turmaNome.replace(/\s+/g, '-')}`
@@ -606,7 +609,7 @@ export default function ConselhoClasseClient({
             <p className="text-[9px] font-medium text-slate-700 uppercase">Centro Territorial de Educação Profissional do Litoral Norte e Agreste Baiano</p>
             <h1 className="text-base font-medium text-slate-900">Conselho de Classe — {turmaNome} · quadro por disciplina</h1>
             {turmaCurso && <p className="text-sm text-slate-700">{turmaCurso}{turmaTurno && ` — ${turmaTurno}`}</p>}
-            <p className="text-xs text-slate-400">Impresso em {impressoEm}</p>
+            <p className="text-xs text-slate-400">Impresso em {impressoEm}{usuarioNome ? ` por ${usuarioNome}` : ''}</p>
           </div>
           <div className="text-[8px] border border-slate-300 rounded px-3 py-2" style={{ breakInside: 'avoid' }}>
             <p style={{ fontWeight: 700 }} className="mb-1">LEGENDA</p>

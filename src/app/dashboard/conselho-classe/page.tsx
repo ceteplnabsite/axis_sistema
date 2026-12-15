@@ -48,6 +48,30 @@ async function getTurmasComConselho(session: any) {
   })
   const alertasPorDisc = new Map(alertas.map(a => [a.disciplinaId, a._count]))
 
+  // Marcadores: última decisão do Conselho e última impressão da ata (data/hora e quem) por turma.
+  // AuditLog guarda o horário já em Brasília.
+  const ids = turmas.map(t => t.id)
+  const decisoes = ids.length ? await prisma.$queryRaw<{ turma_id: string; em: Date; nome: string | null }[]>`
+    SELECT DISTINCT ON (d.turma_id) d.turma_id, a.created_at AS em, u.name AS nome
+    FROM audit_logs a
+    JOIN notas_finais n ON n.id = a.entity_id
+    JOIN disciplinas d ON d.id = n.disciplina_id
+    LEFT JOIN users u ON u.id = a.user_id
+    WHERE a.entity_type = 'NOTA' AND a.details LIKE '%"context":"CONSELHO"%' AND d.turma_id = ANY(${ids})
+    ORDER BY d.turma_id, a.created_at DESC` : []
+  const atas = ids.length ? await prisma.$queryRaw<{ turma_id: string; em: Date; nome: string | null }[]>`
+    SELECT DISTINCT ON (a.entity_id) a.entity_id AS turma_id, a.created_at AS em, u.name AS nome
+    FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id
+    WHERE a.entity_type = 'CONSELHO' AND a.details LIKE '%ATA_IMPRESSA%' AND a.entity_id = ANY(${ids})
+    ORDER BY a.entity_id, a.created_at DESC` : []
+  // created_at é gravado como "relógio de Brasília" em coluna sem fuso: formata pelos campos UTC
+  const marca = (r?: { em: Date; nome: string | null }) => r ? {
+    em: `${String(r.em.getUTCDate()).padStart(2, '0')}/${String(r.em.getUTCMonth() + 1).padStart(2, '0')} ${String(r.em.getUTCHours()).padStart(2, '0')}:${String(r.em.getUTCMinutes()).padStart(2, '0')}`,
+    por: r.nome?.trim() || 'usuário removido'
+  } : null
+  const ultDecisao = new Map(decisoes.map(r => [r.turma_id, marca(r)]))
+  const ultAta = new Map(atas.map(r => [r.turma_id, marca(r)]))
+
   const turmasProcessadas = turmas.filter(t => t.estudantes.length > 0 && t.disciplinas.length > 0).map(turma => {
     const semestral = isTurmaSemestral(turma.modalidade)
     let aguardando = 0, decidir = 0, pendentes = 0, itens = 0, itensAguardando = 0
@@ -79,7 +103,9 @@ async function getTurmasComConselho(session: any) {
       percentualLancado: itens ? Math.floor(((itens - itensAguardando) / itens) * 100) : 100,
       /** esperando = falta nota · pronta = tudo lançado, falta decidir · fechada = tudo decidido */
       situacao: (aguardando > 0 ? 'esperando' : decidir > 0 ? 'pronta' : 'fechada') as 'esperando' | 'pronta' | 'fechada',
-      isResolvido: pendentes === 0
+      isResolvido: pendentes === 0,
+      ultimaDecisao: ultDecisao.get(turma.id) ?? null,
+      ataImpressa: ultAta.get(turma.id) ?? null
     }
   })
 
