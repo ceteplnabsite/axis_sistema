@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-15 · Conservado vale para o aluno inteiro (Conselho de Classe)
 
-Situação: publicado (ver commit no `main`).
+Situação: publicado (main d3833a6).
 
 Regra da escola: quem é marcado como Conservado no Conselho é conservado de verdade, em todas as disciplinas.
 Não existe aluno Conservado com Dependência em outra disciplina.
