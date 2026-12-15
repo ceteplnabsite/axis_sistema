@@ -42,6 +42,10 @@ O que faz:
   outra decisão em outra. A nota de recuperação lançada depois (tela de Recuperação ou importação do SIGEduc)
   é guardada, mas não tira o aluno do Conservado.
 
+- **Ata só com tudo resolvido:** "Imprimir ata" avisa que há casos a resolver (disciplinas para decidir ou aguardando
+  nota) e só libera quando não houver nenhum. A impressão direta do navegador (`Ctrl+P`) também sai só com um aviso
+  de "Ata não disponível". Turma encerrada não trava.
+
 Código: `src/app/dashboard/conselho-classe/[turmaId]/ConselhoClasseClient.tsx`, `src/app/api/conselho-classe/route.ts`,
 `src/app/api/notas/recuperacao/route.ts`.
 
