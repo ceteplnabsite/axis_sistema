@@ -524,6 +524,8 @@ export default function ConselhoClasseClient({
           .print-only { display: block !important; }
         }
         .print-only { display: none; }
+        /* o painel corta o excesso na horizontal com overflow-x-hidden, o que desliga o cabeçalho fixo do aluno; só nesta tela troca por clip */
+        main { overflow-x: clip !important; overflow-y: visible !important; }
         @media print { .ata-bloqueada { display: none !important; } }
       `}</style>
 
@@ -819,7 +821,7 @@ export default function ConselhoClasseClient({
           </div>
 
           {/* Alunos */}
-          <div className="space-y-4">
+          <div className="space-y-6">
             {alunosVisiveis.length === 0 && (
               <div className="p-10 text-center text-slate-500 bg-white rounded-xl border border-slate-200">Nenhum aluno neste filtro.</div>
             )}
@@ -830,20 +832,20 @@ export default function ConselhoClasseClient({
               const tudoResolvido = nDecidir === 0 && nAguardando === 0
               const itensVisiveis = filtro === 'todos' ? a.itens : a.itens.filter(i => categoria(i) === filtro)
               return (
-                <article key={a.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 bg-slate-50/70 border-b border-slate-100">
+                <article key={a.id} className="bg-white rounded-xl border-2 border-slate-300 shadow-sm overflow-clip">
+                  <div className={`sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-white border-l-8 ${nDecidir > 0 ? 'bg-slate-900 border-l-pink-500' : nAguardando > 0 ? 'bg-slate-800 border-l-amber-400' : 'bg-slate-700 border-l-emerald-500'}`}>
                     <div className="flex items-center gap-3">
                       <span className="w-6 text-right text-sm text-slate-400 tabular-nums">{String(idx + 1).padStart(2, '0')}</span>
-                      <h3 className="text-base font-semibold text-slate-900">{a.nome}</h3>
+                      <h3 className="text-lg font-bold uppercase tracking-wide text-white">{a.nome}</h3>
                     </div>
-                    <div className="flex flex-wrap gap-3 text-xs text-slate-600">
+                    <div className="flex flex-wrap gap-3 text-xs text-slate-200">
                       {nDecidir > 0 && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-pink-500" />{nDecidir} para decidir</span>}
                       {nAguardando > 0 && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />{nAguardando} aguardando nota</span>}
                       {tudoResolvido && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Resolvido</span>}
-                      {estadoAluno[a.id]?.fase === 'salvando' && <span className="flex items-center gap-1.5 text-slate-500"><Loader2 size={12} className="animate-spin" />Salvando…</span>}
-                      {estadoAluno[a.id]?.fase === 'gravado' && !alteracoes.some(x => x.item.estudanteId === a.id) && <span className="flex items-center gap-1.5 text-emerald-700"><CheckCircle2 size={13} />Gravado às {estadoAluno[a.id].quando}</span>}
+                      {estadoAluno[a.id]?.fase === 'salvando' && <span className="flex items-center gap-1.5 text-slate-300"><Loader2 size={12} className="animate-spin" />Salvando…</span>}
+                      {estadoAluno[a.id]?.fase === 'gravado' && !alteracoes.some(x => x.item.estudanteId === a.id) && <span className="flex items-center gap-1.5 text-emerald-300"><CheckCircle2 size={13} />Gravado às {estadoAluno[a.id].quando}</span>}
                       {estadoAluno[a.id]?.fase === 'erro' && (
-                        <span className="flex items-center gap-1.5 text-rose-700" title={estadoAluno[a.id].erro}>
+                        <span className="flex items-center gap-1.5 text-rose-300" title={estadoAluno[a.id].erro}>
                           <AlertTriangle size={13} />Não gravado
                           <button type="button" onClick={() => tentarDeNovo(a.id)} className="underline underline-offset-2 font-medium">tentar de novo</button>
                         </span>
@@ -861,10 +863,13 @@ export default function ConselhoClasseClient({
                       const emEdicao = editando.has(i.key)
                       const decidido = ['APROVADO_CONSELHO', 'DEPENDENCIA', 'CONSERVADO'].includes(final)
                       return (
-                        <div key={i.key} className={`grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_4.5rem_5.5rem] xl:grid-cols-[minmax(0,1fr)_auto_4.5rem_5.5rem_23rem] gap-x-4 gap-y-2.5 items-center px-4 md:px-5 py-3 ${alterado ? 'bg-pink-50/40' : ''}`}>
+                        <div key={i.key} className={`grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_4.5rem_5.5rem] xl:grid-cols-[minmax(0,1fr)_auto_4.5rem_5.5rem_23rem] gap-x-4 gap-y-2.5 items-center px-4 md:px-5 border-l-8 ${cat === 'decidir' ? 'py-4 border-l-pink-500 bg-pink-50' : cat === 'aguardando' ? 'py-3 border-l-amber-400 bg-amber-50/60' : `py-2.5 border-l-transparent ${alterado ? 'bg-pink-50/40' : ''}`}`}>
                           {/* disciplina */}
                           <div className="min-w-0">
-                            <p className="font-medium text-slate-900 truncate">{i.disciplinaNome}</p>
+                            <p className="flex items-center gap-2 min-w-0">
+                              <span className={`truncate ${cat === 'decidir' ? 'text-lg font-bold text-slate-900' : 'text-[15px] font-medium text-slate-600'}`}>{i.disciplinaNome}</span>
+                              {cat === 'decidir' && <span className="shrink-0 text-[11px] font-bold uppercase tracking-wide bg-pink-600 text-white rounded px-2 py-0.5">Conselho decide</span>}
+                            </p>
                             <p className="mt-0.5 text-sm truncate flex items-center gap-1.5">
                               {i.professores.length
                                 ? <><UserRound size={14} className="text-slate-400 shrink-0" /><span className="text-slate-700 truncate" title={i.professores.join(' · ')}>{i.professores.join(' · ')}</span></>

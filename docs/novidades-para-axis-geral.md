@@ -46,6 +46,10 @@ O que faz:
   nota) e só libera quando não houver nenhum. A impressão direta do navegador (`Ctrl+P`) também sai só com um aviso
   de "Ata não disponível". Turma encerrada não trava.
 
+- **Leitura da tela:** o nome do aluno virou uma faixa escura em negrito, fixa no topo enquanto se rola pelas
+  disciplinas dele (com cor por situação). As disciplinas que o Conselho precisa decidir ganham fundo rosa, letra
+  maior e a etiqueta "Conselho decide"; as que aguardam nota, fundo amarelo; as resolvidas ficam discretas.
+
 Código: `src/app/dashboard/conselho-classe/[turmaId]/ConselhoClasseClient.tsx`, `src/app/api/conselho-classe/route.ts`,
 `src/app/api/notas/recuperacao/route.ts`.
 
