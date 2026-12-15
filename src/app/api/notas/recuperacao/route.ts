@@ -76,9 +76,12 @@ export async function POST(request: NextRequest) {
         throw new Error(`Notas pendentes: ${student?.nome} já está aprovado(a) pelas unidades em ${discipline?.nome} e não faz recuperação`)
       }
 
-      // rec ≥ 5 aprova; abaixo disso, uma decisão do Conselho já tomada continua valendo
+      // rec ≥ 5 aprova; abaixo disso, uma decisão do Conselho já tomada continua valendo.
+      // Aluno Conservado continua Conservado em todas as disciplinas (a nota fica guardada)
       const atual = notaOriginal.status
-      const novoStatus: StatusNota = aprovadoNaRecuperacao(notaRecuperacao)
+      const novoStatus: StatusNota = atual === 'CONSERVADO'
+        ? 'CONSERVADO'
+        : aprovadoNaRecuperacao(notaRecuperacao)
         ? 'APROVADO_RECUPERACAO'
         : (statusProtegido(atual) && atual !== 'APROVADO_RECUPERACAO' ? atual : 'RECUPERACAO')
 

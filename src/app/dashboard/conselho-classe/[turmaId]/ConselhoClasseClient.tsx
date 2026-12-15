@@ -102,6 +102,7 @@ export default function ConselhoClasseClient({
   const [mensagem, setMensagem] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const [revisar, setRevisar] = useState(false)
   const [conservar, setConservar] = useState<ItemConselho | null>(null)
+  const [desfazerCons, setDesfazerCons] = useState<ItemConselho | null>(null)
   const [mostrarGuia, setMostrarGuia] = useState(false)
   const [editarNotas, setEditarNotas] = useState<ItemConselho | null>(null)
   const [aviso, setAviso] = useState<{ etapa: 'carregando' | 'previa' | 'enviando' | 'feito' | 'erro'; dados?: DadosAviso; erro?: string } | null>(null)
@@ -201,8 +202,16 @@ export default function ConselhoClasseClient({
   // TCC não tem recuperação: abaixo de 5 é Dependência, sem nota de recuperação e sem outra decisão
   const recAtual = (i: ItemConselho) => (semRecuperacao(i.disciplinaNome) ? null : i.key in recs ? recs[i.key] : i.notaRecuperacao)
   const pendente = (i: ItemConselho) => i.unidadesFaltando.length > 0
+  // Conservado vale para o ALUNO INTEIRO: se uma disciplina dele está Conservado (decidida agora ou já gravada),
+  // todas as que passam pelo Conselho acompanham, e não existe Dependência para esse aluno.
+  const alunosConservados = useMemo(() => new Set(itens
+    .filter(x => (x.key in decisoes ? decisoes[x.key] === 'CONSERVADO' : x.status === 'CONSERVADO'))
+    .map(x => x.estudanteId)),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [itens, decisoes])
   const statusFinal = (i: ItemConselho) => {
     if (pendente(i) || i.status === 'APROVADO') return i.status // aprovado pelas unidades não recebe decisão (só aparece por alerta)
+    if (i.status !== 'DESISTENTE' && alunosConservados.has(i.estudanteId)) return 'CONSERVADO'
     if (semRecuperacao(i.disciplinaNome)) return i.status === 'DESISTENTE' ? 'DESISTENTE' : 'DEPENDENCIA'
     if (aprovadoNaRecuperacao(recAtual(i))) return 'APROVADO_RECUPERACAO'
     if (decisoes[i.key]) return decisoes[i.key]
@@ -320,6 +329,7 @@ export default function ConselhoClasseClient({
 
   // ── ações ──
   const escolher = (i: ItemConselho, valor: string) => {
+    if (alunosConservados.has(i.estudanteId) && valor !== 'CONSERVADO') return // aluno conservado não tem outra decisão
     if (valor === 'CONSERVADO' && decisoes[i.key] !== 'CONSERVADO') { setConservar(i); return }
     setDecisoes(prev => {
       const next = { ...prev }
@@ -336,13 +346,29 @@ export default function ConselhoClasseClient({
     setEditando(s => { const n = new Set(s); n.delete(i.key); return n })
   }
 
-  const aplicarConservado = (i: ItemConselho, todas: boolean) => {
-    const alvo = todas
-      ? itens.filter(x => x.estudanteId === i.estudanteId && !pendente(x) && x.notaId && x.status !== 'APROVADO' && !aprovadoNaRecuperacao(recAtual(x)))
-      : [i]
+  /** Conservado em todas as disciplinas do aluno que passam pelo Conselho (aprovadas na recuperação, em
+   *  dependência, aprovadas pelo Conselho, em recuperação). As aprovadas direto pelas unidades, as infrequentes e as
+   *  que aguardam nota não mudam agora — estas acompanham assim que a nota for lançada. */
+  const aplicarConservado = (i: ItemConselho) => {
+    const alvo = itens.filter(x => x.estudanteId === i.estudanteId && x.notaId && !pendente(x) && x.status !== 'APROVADO' && x.status !== 'DESISTENTE')
     setDecisoes(prev => ({ ...prev, ...Object.fromEntries(alvo.map(x => [x.key, 'CONSERVADO'])) }))
     setEditando(s => { const n = new Set(s); alvo.forEach(x => n.delete(x.key)); return n })
     setConservar(null)
+  }
+
+  /** Tira o Conservado do aluno inteiro: as disciplinas voltam a ficar em aberto (as que têm recuperação ≥ 5 voltam a Aprovado na Recuperação, o TCC volta a Dependência) */
+  const desfazerConservado = (i: ItemConselho) => {
+    const alvo = itens.filter(x => x.estudanteId === i.estudanteId && x.notaId)
+    setDecisoes(prev => {
+      const n = { ...prev }
+      for (const x of alvo) {
+        if (x.status === 'CONSERVADO') n[x.key] = 'RECUPERACAO'
+        else if (n[x.key] === 'CONSERVADO') delete n[x.key]
+      }
+      return n
+    })
+    setEditando(s => { const n = new Set(s); alvo.forEach(x => n.delete(x.key)); return n })
+    setDesfazerCons(null)
   }
 
   const mudarRec = (i: ItemConselho, texto: string) => {
@@ -669,7 +695,7 @@ export default function ConselhoClasseClient({
             <div className="p-5 rounded-xl bg-white border border-slate-200 grid md:grid-cols-3 gap-5 text-sm text-slate-600">
               <div><p className="font-semibold text-slate-900 mb-1">1. Notas completas</p>O Conselho só decide uma disciplina quando todas as unidades estão lançadas. As que faltam aparecem como <b>Aguardando nota</b>, com o professor responsável.</div>
               <div><p className="font-semibold text-slate-900 mb-1">2. Recuperação</p>Recuperação a partir de {NOTA_MINIMA.toFixed(1)} aprova automaticamente (<b>Aprovado na Recuperação</b>). Digite <b>NR</b> se o aluno não realizou.</div>
-              <div><p className="font-semibold text-slate-900 mb-1">3. Decisão</p>Para quem não passou, escolha <b>Aprovado pelo Conselho</b>, <b>Dependência</b> ou <b>Conservado</b>. Use <b>Alterar</b> para corrigir. O rascunho fica guardado no servidor (dá para continuar em outro computador) até gravar.</div>
+              <div><p className="font-semibold text-slate-900 mb-1">3. Decisão</p>Para quem não passou, escolha <b>Aprovado pelo Conselho</b>, <b>Dependência</b> ou <b>Conservado</b>. <b>Conservado vale para o aluno inteiro</b> (todas as disciplinas dele, sem Dependência). Use <b>Alterar</b> para corrigir. O rascunho fica guardado no servidor (dá para continuar em outro computador) até gravar.</div>
             </div>
           )}
 
@@ -889,6 +915,9 @@ export default function ConselhoClasseClient({
                               <SeloStatus tom="emerald" texto="Aprovado na Recuperação" detalhe={`rec. ≥ ${NOTA_MINIMA}`} naoGravado={alterado} />
                             ) : semRecuperacao(i.disciplinaNome) && final === 'DEPENDENCIA' ? (
                               <SeloStatus tom="slate" texto="Dependência" detalhe="TCC não tem recuperação" naoGravado={alterado} />
+                            ) : final === 'CONSERVADO' ? (
+                              <SeloStatus tom="rose" texto="Conservado" detalhe="todas as disciplinas" naoGravado={alterado}
+                                acao={bloqueado ? undefined : { texto: 'Alterar', onClick: () => setDesfazerCons(i) }} />
                             ) : decidido && !emEdicao ? (
                               <SeloStatus tom={STATUS_TOM[final]} texto={STATUS_LABEL[final]} naoGravado={alterado}
                                 acao={bloqueado ? undefined : alterado
@@ -1026,15 +1055,26 @@ export default function ConselhoClasseClient({
           </Modal>
         )}
 
-        {/* Modal: conservado */}
+        {/* Modal: conservado (vale para o aluno inteiro) */}
         {conservar && (
           <Modal titulo="Conservar o aluno?" subtitulo={conservar.estudanteNome} onClose={() => setConservar(null)}>
-            <p className="text-slate-700">Conservado normalmente vale para o período inteiro. Aplicar em quais disciplinas?</p>
-            <p className="text-sm text-slate-500 mt-2">Disciplinas já aprovadas na recuperação e as que aguardam nota não são alteradas.</p>
+            <p className="text-slate-700">Conservado vale para o <b>aluno inteiro</b>: todas as disciplinas dele que passam pelo Conselho ficam <b>Conservado</b>, inclusive as aprovadas na recuperação. Não há Dependência para quem é conservado.</p>
+            <p className="text-sm text-slate-500 mt-2">Disciplinas aprovadas direto pelas unidades não mudam. As que aguardam nota ficam Conservado quando a nota for lançada.</p>
             <div className="flex flex-col sm:flex-row justify-end gap-2 pt-5">
               <button type="button" onClick={() => setConservar(null)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-100">Cancelar</button>
-              <button type="button" onClick={() => aplicarConservado(conservar, false)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-800 font-medium hover:bg-slate-100">Só em {conservar.disciplinaNome}</button>
-              <button type="button" onClick={() => aplicarConservado(conservar, true)} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800">Em todas as disciplinas</button>
+              <button type="button" onClick={() => aplicarConservado(conservar)} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800">Conservar o aluno</button>
+            </div>
+          </Modal>
+        )}
+
+        {/* Modal: desfazer o conservado do aluno inteiro */}
+        {desfazerCons && (
+          <Modal titulo="Tirar o Conservado?" subtitulo={desfazerCons.estudanteNome} onClose={() => setDesfazerCons(null)}>
+            <p className="text-slate-700">O Conservado vale para o aluno inteiro, então sai de <b>todas</b> as disciplinas dele.</p>
+            <p className="text-sm text-slate-500 mt-2">Elas voltam a ficar em aberto para o Conselho decidir de novo (as aprovadas na recuperação voltam a Aprovado na Recuperação e o TCC volta a Dependência).</p>
+            <div className="flex flex-col sm:flex-row justify-end gap-2 pt-5">
+              <button type="button" onClick={() => setDesfazerCons(null)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-100">Cancelar</button>
+              <button type="button" onClick={() => desfazerConservado(desfazerCons)} className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800">Tirar o Conservado</button>
             </div>
           </Modal>
         )}
