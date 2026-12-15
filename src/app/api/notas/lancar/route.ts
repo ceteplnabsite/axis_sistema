@@ -4,7 +4,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { v4 as uuidv4 } from 'uuid'
 import { logAudit } from '@/lib/audit'
-import { canGradeDisciplina } from '@/lib/permissions'
+import { canGradeDisciplina, bloqueioPorAta } from '@/lib/permissions'
 import { isTurmaSemestral, mediaDasUnidades, semRecuperacao, statusPelasUnidades, statusProtegido } from '@/lib/conselho'
 
 export const runtime = 'nodejs'
@@ -48,6 +48,9 @@ export async function POST(request: NextRequest) {
     if (!(await canGradeDisciplina(session.user, disciplinaId))) {
       return NextResponse.json({ message: 'Você não tem permissão para lançar notas nesta disciplina' }, { status: 403 })
     }
+
+    const travada = await bloqueioPorAta(session.user, disciplinaId)
+    if (travada) return NextResponse.json({ message: travada }, { status: 403 })
 
     const isSemestral = isTurmaSemestral(disciplina.turma?.modalidade)
     const disciplineName = disciplina.nome || 'Disciplina desconhecida'
