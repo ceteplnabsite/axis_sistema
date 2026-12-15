@@ -24,6 +24,34 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-15 · Conservado vale para o aluno inteiro (Conselho de Classe)
+
+Situação: publicado (ver commit no `main`).
+
+Regra da escola: quem é marcado como Conservado no Conselho é conservado de verdade, em todas as disciplinas.
+Não existe aluno Conservado com Dependência em outra disciplina.
+
+O que faz:
+- **Tela do Conselho:** ao clicar em "Conservado" numa disciplina, a janela avisa que vale para o aluno inteiro.
+  Todas as disciplinas dele que passam pelo Conselho viram Conservado: em Dependência, Aprovado pelo Conselho,
+  em recuperação, **aprovadas na recuperação** e o TCC. Ficam de fora as aprovadas direto pelas unidades, as
+  infrequentes e as que ainda aguardam nota. Estas acompanham quando a nota for lançada.
+- **Aluno conservado:** não tem mais os botões de decisão. "Alterar" tira o Conservado de todas as disciplinas
+  de uma vez e elas voltam a ficar em aberto.
+- **Servidor:** a gravação recusa (409) qualquer combinação em que o aluno fique Conservado numa disciplina e com
+  outra decisão em outra. A nota de recuperação lançada depois (tela de Recuperação ou importação do SIGEduc)
+  é guardada, mas não tira o aluno do Conservado.
+
+Código: `src/app/dashboard/conselho-classe/[turmaId]/ConselhoClasseClient.tsx`, `src/app/api/conselho-classe/route.ts`,
+`src/app/api/notas/recuperacao/route.ts`.
+
+Banco: nenhuma mudança.
+
+Para o Áxis geral: a regra "Conservado é do aluno inteiro" deveria ser configurável por escola (algumas escolas
+conservam só em disciplinas).
+
+---
+
 ## 2026-12-10 · Página de Dependências (controle das DPs no ano seguinte)
 
 Situação: publicado (main 8ddde47); tabela criada em prod e 1ª atualização feita (294 DPs).

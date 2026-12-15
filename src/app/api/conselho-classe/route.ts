@@ -15,7 +15,7 @@ const buscarNota = (id: string) => prisma.notaFinal.findUnique({
   where: { id },
   include: {
     estudante: { select: { nome: true } },
-    disciplina: { select: { nome: true, turma: { select: { status: true, modalidade: true } } } }
+    disciplina: { select: { nome: true, turmaId: true, turma: { select: { status: true, modalidade: true } } } }
   }
 })
 
@@ -87,6 +87,13 @@ export async function POST(request: NextRequest) {
         throw new ErroValidacao(400, `${alvo}: nota de recuperação inválida — use um número de 0 a 10 (ou NR para "não realizou")`)
       }
 
+      // Conservado vale para o aluno inteiro (conferido adiante, para todas as disciplinas dele): vale também no TCC
+      // e prevalece sobre "Aprovado na Recuperação"; a nota de recuperação digitada continua guardada
+      if (d.novoStatus === 'CONSERVADO') {
+        validadas.push({ notaOriginal, status: 'CONSERVADO', rec: semRecuperacao(notaOriginal.disciplina.nome) ? null : rec ?? null, alvo })
+        continue
+      }
+
       // TCC não tem recuperação: com média abaixo de 5 fica em Dependência (o Conselho não muda isso)
       if (semRecuperacao(notaOriginal.disciplina.nome)) {
         if (!['DEPENDENCIA', 'DESISTENTE'].includes(d.novoStatus) || (d.novaNotaRec !== undefined && d.novaNotaRec !== null)) {
@@ -104,6 +111,27 @@ export async function POST(request: NextRequest) {
       }
 
       validadas.push({ notaOriginal, status, rec: rec ?? null, alvo })
+    }
+
+    // ── 1b. Conservado vale para o aluno inteiro: ou todas as disciplinas dele que passam pelo Conselho ficam
+    //        Conservado, ou nenhuma (não existe aluno conservado com Dependência em outra disciplina) ──
+    const porAluno = new Map<string, typeof validadas>()
+    for (const v of validadas) porAluno.set(v.notaOriginal.estudanteId, [...(porAluno.get(v.notaOriginal.estudanteId) ?? []), v])
+    for (const [estudanteId, doAluno] of porAluno) {
+      const turmaId = doAluno[0].notaOriginal.disciplina.turmaId
+      const gravadas = await prisma.notaFinal.findMany({
+        where: { estudanteId, disciplina: { turmaId } },
+        select: { id: true, status: true, nota1: true, nota2: true, nota3: true, isDesistenteUnid1: true, isDesistenteUnid2: true, isDesistenteUnid3: true, disciplina: { select: { nome: true, turma: { select: { modalidade: true } } } } }
+      })
+      const novoStatus = new Map(doAluno.map(v => [v.notaOriginal.id, v.status as string]))
+      const finais = gravadas.map(n => ({ n, status: novoStatus.get(n.id) ?? (n.status as string) }))
+      if (!finais.some(f => f.status === 'CONSERVADO')) continue
+      for (const { n, status } of finais) {
+        const decidivel = !['APROVADO', 'DESISTENTE'].includes(status) && unidadesFaltando(n, isTurmaSemestral(n.disciplina.turma.modalidade)).length === 0
+        if (decidivel && status !== 'CONSERVADO') {
+          throw new ErroValidacao(409, `${doAluno[0].notaOriginal.estudante.nome}: Conservado vale para todas as disciplinas — ${n.disciplina.nome} está como "${status}". Marque o aluno como Conservado em todas (ou em nenhuma).`)
+        }
+      }
     }
 
     // ── 2. Grava tudo numa transação: ou entra tudo, ou nada ──
