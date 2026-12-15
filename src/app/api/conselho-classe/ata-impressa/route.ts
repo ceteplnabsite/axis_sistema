@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session) return NextResponse.json({ message: 'Não autorizado' }, { status: 401 })
-  const { turmaId } = await request.json() as { turmaId?: string }
+  const { turmaId, acao } = await request.json() as { turmaId?: string; acao?: 'liberar' }
   if (!turmaId) return NextResponse.json({ message: 'Dados inválidos' }, { status: 400 })
 
   const turma = await prisma.turma.findUnique({ where: { id: turmaId }, select: { id: true } })
@@ -20,6 +20,13 @@ export async function POST(request: NextRequest) {
       where: { turmaId, usuariosPermitidos: { some: { id: session.user.id } } }
     })
     if (!leciona) return NextResponse.json({ message: 'Sem permissão' }, { status: 403 })
+  }
+
+  // Reabrir a ata (liberar professores para editar notas): só Direção/superusuário; imprimir de novo trava outra vez
+  if (acao === 'liberar') {
+    if (!session.user.isSuperuser && !session.user.isDirecao) return NextResponse.json({ message: 'Só a Direção libera a edição de notas' }, { status: 403 })
+    await logAudit(session.user.id, 'CONSELHO', turmaId, 'UPDATE', { context: 'ATA_REABERTA' })
+    return NextResponse.json({ ok: true })
   }
 
   await logAudit(session.user.id, 'CONSELHO', turmaId, 'UPDATE', { context: 'ATA_IMPRESSA' })

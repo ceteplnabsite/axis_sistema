@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import ConselhoClasseClient, { type ItemConselho } from "./ConselhoClasseClient"
+import { eventoAta } from "@/lib/permissions"
 import { lerRascunho } from "./rascunho-actions"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
 import { isTurmaSemestral, unidadesFaltando, mediaDasUnidades, infrequenteNaUnidade, unidadesDaTurma } from "@/lib/conselho"
@@ -135,6 +136,8 @@ export default async function ConselhoClasseTurmaPage({
     redirect("/dashboard/conselho-classe")
   }
 
+  const ata = await eventoAta(turmaId)
+
   return (
     <ConselhoClasseClient
       turmaId={data.turma.id}
@@ -145,6 +148,7 @@ export default async function ConselhoClasseTurmaPage({
       encerrada={data.turma.status === 'ENCERRADA'}
       ehDirecao={!!(session.user.isSuperuser || session.user.isDirecao)}
       usuarioNome={session.user.name ?? undefined}
+      estadoAta={ata ? { travada: ata.travada, em: `${String(ata.em.getUTCDate()).padStart(2, '0')}/${String(ata.em.getUTCMonth() + 1).padStart(2, '0')} ${String(ata.em.getUTCHours()).padStart(2, '0')}:${String(ata.em.getUTCMinutes()).padStart(2, '0')}`, por: ata.por } : null}
       itens={data.itens}
       estudantesTurma={data.estudantesTurma}
       professoresTurma={data.professoresTurma}
