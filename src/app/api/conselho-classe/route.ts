@@ -175,7 +175,13 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    return NextResponse.json({ message: 'Decisões do conselho salvas com sucesso', count: validadas.length })
+    // devolve o que ficou gravado: a tela se atualiza por aqui, sem precisar recarregar a turma inteira
+    const dois = (v: number) => String(v).padStart(2, '0')
+    return NextResponse.json({
+      message: 'Decisões do conselho salvas com sucesso', count: validadas.length,
+      gravadas: validadas.map(v => ({ notaId: v.notaOriginal.id, estudanteId: v.notaOriginal.estudanteId, status: v.status, rec: v.rec })),
+      marca: { em: `${dois(brTime.getUTCDate())}/${dois(brTime.getUTCMonth() + 1)} ${dois(brTime.getUTCHours())}:${dois(brTime.getUTCMinutes())}`, por: session.user.name?.trim() || null }
+    })
   } catch (error: unknown) {
     if (error instanceof ErroValidacao) {
       return NextResponse.json({ message: error.message }, { status: error.status })

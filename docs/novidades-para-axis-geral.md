@@ -24,6 +24,22 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-16 · Conselho: tela atualiza pela resposta da gravação e mostra quem realizou
+
+Situação: em teste (só dev).
+
+Regra da escola: quem conduz precisa ver na hora que gravou, e a turma deve registrar quem realizou o Conselho.
+
+O que faz: depois de gravar, a decisão aparece como gravada pela resposta do servidor, sem recarregar a turma inteira (antes, em internet lenta, ficava "não gravado" mesmo já salvo; e gasta bem menos processamento). No topo da turma: "Conselho realizado por Fulano, Beltrano"; no cabeçalho do aluno: "Salvo em dd/mm hh:mm por Fulano".
+
+Código: `api/conselho-classe/route.ts` (devolve `gravadas` e `marca`), `[turmaId]/ConselhoClasseClient.tsx` (`aplicarGravadas`), `[turmaId]/page.tsx`.
+
+Banco: nada novo.
+
+Para o Áxis geral: adotar como está.
+
+---
+
 ## 2026-12-16 · Conselho grava cada decisão na hora, sem rascunho, com data/hora do que foi salvo
 
 Situação: publicado em 16/12.
