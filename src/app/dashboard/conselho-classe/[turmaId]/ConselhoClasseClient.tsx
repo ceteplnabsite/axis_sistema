@@ -5,11 +5,9 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
   ArrowLeft, Save, Printer, X, Search, Mail, CheckCircle2, AlertTriangle,
-  Loader2, Lock, Undo2, Info, Send, Pencil, WifiOff, RotateCcw, UserRound
+  Loader2, Lock, Undo2, Info, Send, Pencil, WifiOff, UserRound
 } from "lucide-react"
 import { aprovadoNaRecuperacao, NOTA_MINIMA, notaDaUnidade, semRecuperacao, unidadesDaTurma, type Unidade } from "@/lib/conselho"
-import { salvarRascunho, type RascunhoServidor } from "./rascunho-actions"
-import { resolverAlertaSigeduc } from "./alerta-actions"
 
 export interface ItemConselho {
   key: string
@@ -27,25 +25,17 @@ export interface ItemConselho {
   status: string // StatusNota ou 'SEM_NOTA'
   unidadesFaltando: Unidade[]
   infrequente: Unidade[]
-  /** Notas que o professor informou terem sido alteradas no SIGEduc por outra pessoa (abertas) */
-  alertasSigeduc?: { id: string; unidade: number; notaAxis: number | null; notaSigeduc: number | null; por: string | null; em: string }[]
 }
 
 type Destinatario = { nome: string; email: string; ativo: boolean; disciplinas: { disciplina: string; alunosPendentes: number }[] }
 type ResultadoAviso = { nome: string; email: string; resultado: 'smtp' | 'resend' | 'simulado' | 'erro' | 'inativo' }
 type DadosAviso = { turma: string; destinatarios?: Destinatario[]; resultados?: ResultadoAviso[]; semProfessor: string[] }
 
-/**
- * O que no rascunho ainda mudaria algo. Sai o que já está gravado e o que o servidor transforma ao gravar
- * (recuperação ≥ 5 vira "Aprovado na Recuperação"; TCC abaixo de 5 fica em Dependência).
- * Ao reabrir a tela, recuperação "em branco" por cima de nota gravada também sai, para não apagá-la sem querer.
- */
-function soPendentes(decisoes: Record<string, string>, recs: Record<string, number | null>, itens: ItemConselho[], aoReabrir = false) {
+/** Tira das marcações da tela o que já está gravado (inclusive o que o servidor transforma ao gravar:
+ *  recuperação ≥ 5 vira "Aprovado na Recuperação"; TCC abaixo de 5 fica em Dependência). */
+function soPendentes(decisoes: Record<string, string>, recs: Record<string, number | null>, itens: ItemConselho[]) {
   const porKey = new Map(itens.map(i => [i.key, i]))
-  const r = Object.fromEntries(Object.entries(recs).filter(([k, v]) => {
-    const i = porKey.get(k)
-    return !!i && i.notaRecuperacao !== v && !(aoReabrir && v === null)
-  }))
+  const r = Object.fromEntries(Object.entries(recs).filter(([k, v]) => porKey.has(k) && porKey.get(k)!.notaRecuperacao !== v))
   const d = Object.fromEntries(Object.entries(decisoes).filter(([k, v]) => {
     const i = porKey.get(k)
     if (!i || i.status === v) return false
@@ -59,10 +49,10 @@ function soPendentes(decisoes: Record<string, string>, recs: Record<string, numb
 
 /** Acima disso, o aluno ganha um aviso de atenção no Conselho */
 const LIMITE_ATENCAO = 5
+type Marca = { em: string; por: string | null }
 type Categoria = 'decidir' | 'aguardando' | 'resolvido'
 type Filtro = 'todos' | Categoria
 
-// APROVADO só aparece no Conselho quando tem alerta de nota alterada no SIGEduc
 const RESOLVIDOS = ['APROVADO', 'APROVADO_RECUPERACAO', 'APROVADO_CONSELHO', 'DEPENDENCIA', 'CONSERVADO']
 
 const DECISOES = [
@@ -79,8 +69,6 @@ const STATUS_TOM: Record<string, Tom> = {
 }
 const AUTO_SAVE_MS = 1500 // espera após o último clique antes de gravar as decisões do aluno
 
-type Rascunho = { decisoes: Record<string, string>; recs: Record<string, number | null>; salvoEm: string }
-const SALVAR_SERVIDOR_MS = 2000 // espera após a última mudança antes de mandar o rascunho ao servidor
 
 const STATUS_LABEL: Record<string, string> = {
   APROVADO: 'Aprovado',
@@ -97,7 +85,7 @@ const unidadesTexto = (us: number[]) => us.map(u => `${u}ª`).join(', ').replace
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n === -1 ? 'NR' : n.toFixed(1))
 
 export default function ConselhoClasseClient({
-  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, estadoAta, itens, rascunhoServidor, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
+  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, estadoAta, itens, ultimaGravacao, gravadoPorAluno = {}, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
 }: {
   turmaId: string
   turmaNome: string
@@ -111,8 +99,9 @@ export default function ConselhoClasseClient({
   /** Direção/admin: pode avisar professores e lançar notas durante o Conselho */
   ehDirecao: boolean
   itens: ItemConselho[]
-  /** Rascunho guardado no servidor (pode ter sido feito em outro computador) */
-  rascunhoServidor?: RascunhoServidor | null
+  /** Última alteração salva na turma e por aluno (matrícula): data/hora e quem */
+  ultimaGravacao?: Marca | null
+  gravadoPorAluno?: Record<string, Marca>
   /** Todos os estudantes ativos da turma (a ata lista também quem já está aprovado em tudo) */
   estudantesTurma?: { matricula: string; nome: string }[]
   /** Professores da turma, para marcar os presentes na ata */
@@ -135,66 +124,12 @@ export default function ConselhoClasseClient({
   const [aviso, setAviso] = useState<{ etapa: 'carregando' | 'previa' | 'enviando' | 'feito' | 'erro'; dados?: DadosAviso; erro?: string } | null>(null)
   const [editando, setEditando] = useState<Set<string>>(new Set())
   const [online, setOnline] = useState(true)
-  const [rascunhoSalvo, setRascunhoSalvo] = useState<{ total: number; quando: string; origem: string; dados: Rascunho } | null>(null)
-  const [servidorEm, setServidorEm] = useState<string | null>(null)
-  const timerServidor = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const temNoServidor = useRef(!!rascunhoServidor)
-  const [ultimoRascunho, setUltimoRascunho] = useState<string | null>(null)
-  const [rascunhoCarregado, setRascunhoCarregado] = useState(false)
   const [estadoAluno, setEstadoAluno] = useState<Record<string, { fase: 'salvando' | 'gravado' | 'erro'; quando?: string; erro?: string }>>({})
   const [tentativa, setTentativa] = useState(0)
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const enviados = useRef<Record<string, string>>({}) // aluno → assinatura do que já foi enviado
   const unidades = unidadesDaTurma(semestral)
-  const chaveRascunho = `axis:conselho:rascunho:${turmaId}`
   const horaCurta = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-
-  // ── rascunho local: nada se perde se a internet cair, a página recarregar ou a sessão expirar ──
-  useEffect(() => {
-    // usa o rascunho mais recente: o deste computador ou o do servidor (feito em qualquer computador)
-    let local: Rascunho | null = null
-    try { const bruto = localStorage.getItem(chaveRascunho); if (bruto) local = JSON.parse(bruto) as Rascunho } catch { /* corrompido: ignora */ }
-    const doServidor: Rascunho | null = rascunhoServidor
-      ? { decisoes: rascunhoServidor.decisoes, recs: rascunhoServidor.recs, salvoEm: rascunhoServidor.atualizadoEm }
-      : null
-    const usarServidor = !!doServidor && (!local || new Date(doServidor.salvoEm) >= new Date(local.salvoEm))
-    const bruto = usarServidor ? doServidor : local
-    // só oferece restaurar o que ainda mudaria alguma coisa (o resto já está gravado ou não vale mais)
-    const dados = bruto && { ...bruto, ...soPendentes(bruto.decisoes ?? {}, bruto.recs ?? {}, itens, true) }
-    if (dados) {
-      const total = Object.keys(dados.decisoes ?? {}).length + Object.keys(dados.recs ?? {}).length
-      if (total) setRascunhoSalvo({
-        total, quando: horaCurta(dados.salvoEm), dados,
-        origem: usarServidor ? (rascunhoServidor?.atualizadoPor ? `por ${rascunhoServidor.atualizadoPor}` : 'no servidor') : 'neste computador'
-      })
-    }
-    setRascunhoCarregado(true)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveRascunho])
-
-  useEffect(() => {
-    if (!rascunhoCarregado || rascunhoSalvo) return // não sobrescreve um rascunho ainda não restaurado/descartado
-    const total = Object.keys(decisoes).length + Object.keys(recs).length
-    try {
-      if (total) {
-        const salvoEm = new Date().toISOString()
-        localStorage.setItem(chaveRascunho, JSON.stringify({ decisoes, recs, salvoEm } satisfies Rascunho))
-        setUltimoRascunho(horaCurta(salvoEm))
-      } else {
-        localStorage.removeItem(chaveRascunho)
-        setUltimoRascunho(null)
-      }
-    } catch { /* armazenamento indisponível */ }
-    if (!encerrada && (total > 0 || temNoServidor.current)) {
-      if (timerServidor.current) clearTimeout(timerServidor.current)
-      timerServidor.current = setTimeout(() => {
-        salvarRascunho(turmaId, { decisoes, recs })
-          .then(r => { if ('ok' in r) { temNoServidor.current = !!r.atualizadoEm; setServidorEm(r.atualizadoEm ? horaCurta(r.atualizadoEm) : null) } })
-          .catch(() => { /* sem conexão: fica a cópia deste computador */ })
-      }, SALVAR_SERVIDOR_MS)
-    }
-   
-  }, [decisoes, recs, rascunhoCarregado, rascunhoSalvo, chaveRascunho])
 
   useEffect(() => {
     const atualizar = () => setOnline(navigator.onLine)
@@ -211,21 +146,6 @@ export default function ConselhoClasseClient({
     window.addEventListener('beforeunload', avisar)
     return () => window.removeEventListener('beforeunload', avisar)
   }, [temAlteracoes])
-
-  const restaurarRascunho = () => {
-    if (!rascunhoSalvo) return
-    const validas = new Set(itens.filter(i => i.notaId).map(i => i.key))
-    const filtra = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => validas.has(k)))
-    setDecisoes(filtra(rascunhoSalvo.dados.decisoes))
-    setRecs(filtra(rascunhoSalvo.dados.recs))
-    setRascunhoSalvo(null)
-    setMensagem({ tipo: 'ok', texto: 'Rascunho restaurado. Revise e grave quando estiver pronto.' })
-  }
-  const descartarRascunho = () => {
-    try { localStorage.removeItem(chaveRascunho) } catch { /* ignora */ }
-    if (!encerrada && temNoServidor.current) salvarRascunho(turmaId, { decisoes: {}, recs: {} }).then(() => { temNoServidor.current = false }).catch(() => { /* ignora */ })
-    setRascunhoSalvo(null)
-  }
 
   // ── regras (mesmas do servidor, em src/lib/conselho.ts) ──
   // TCC não tem recuperação: abaixo de 5 é Dependência, sem nota de recuperação e sem outra decisão
@@ -316,7 +236,7 @@ export default function ConselhoClasseClient({
   }
 
   useEffect(() => {
-    if (encerrada || !rascunhoCarregado || rascunhoSalvo) return
+    if (encerrada) return
     for (const aluno of alunos) {
       const pend = alteracoes.filter(a => a.item.estudanteId === aluno.id)
       if (timers.current[aluno.id]) { clearTimeout(timers.current[aluno.id]); delete timers.current[aluno.id] }
@@ -328,11 +248,11 @@ export default function ConselhoClasseClient({
       timers.current[aluno.id] = setTimeout(() => { delete timers.current[aluno.id]; salvarAluno(aluno.id, payload, assinatura) }, AUTO_SAVE_MS)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alteracoes, online, tentativa, rascunhoCarregado, rascunhoSalvo])
+  }, [alteracoes, online, tentativa])
 
-  useEffect(() => () => { Object.values(timers.current).forEach(clearTimeout); if (timerServidor.current) clearTimeout(timerServidor.current) }, [])
+  useEffect(() => () => { Object.values(timers.current).forEach(clearTimeout) }, [])
 
-  // quando a tela recarrega do servidor, tira do rascunho o que já está gravado
+  // quando a tela recarrega do servidor, tira das marcações o que já está gravado
   useEffect(() => {
     const limpo = soPendentes(decisoes, recs, itens)
     if (Object.keys(limpo.decisoes).length !== Object.keys(decisoes).length) setDecisoes(limpo.decisoes)
@@ -345,17 +265,6 @@ export default function ConselhoClasseClient({
     setEstadoAluno(e => { const n = { ...e }; delete n[alunoId]; return n })
     setTentativa(t => t + 1)
   }
-
-  const alertasAbertos = itens.flatMap(i => (i.alertasSigeduc ?? []).map(a => ({ ...a, item: i })))
-  const [resolvendo, setResolvendo] = useState<string | null>(null)
-  const resolverAlerta = async (id: string) => {
-    setResolvendo(id)
-    const r = await resolverAlertaSigeduc(id)
-    setResolvendo(null)
-    if ('erro' in r) setMensagem({ tipo: 'erro', texto: r.erro })
-    else { setMensagem({ tipo: 'ok', texto: 'Alerta marcado como resolvido.' }); router.refresh() }
-  }
-  const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
 
   // ── ações ──
   const escolher = (i: ItemConselho, valor: string) => {
@@ -432,7 +341,7 @@ export default function ConselhoClasseClient({
       if (r.ok) {
         setMensagem({ tipo: 'ok', texto: `${body.count} decisão(ões) gravada(s) com sucesso.` })
         setEditando(new Set())
-        router.refresh() // o rascunho se limpa sozinho quando a tela recarrega
+        router.refresh() // as marcações se limpam quando a tela recarrega
       } else if (r.status === 401) {
         setMensagem({ tipo: 'erro', texto: 'Sua sessão expirou. Entre novamente no sistema — as alterações ficaram guardadas neste computador e poderão ser restauradas.' })
       } else {
@@ -701,15 +610,6 @@ export default function ConselhoClasseClient({
           </tbody>
         </table>
 
-        {alertasAbertos.length > 0 && (
-          <div className="mt-4 text-[10px] text-slate-800" style={{ breakInside: 'avoid' }}>
-            <p className="font-bold uppercase mb-1">Notas informadas como alteradas no SIGEduc (não conferidas)</p>
-            {alertasAbertos.map(a => (
-              <p key={a.id}><b>{a.item.estudanteNome}</b> — {a.item.disciplinaNome}, {a.unidade}ª unid.: Áxis {fmt(a.notaAxis)} × SIGEduc {fmt(a.notaSigeduc)} (informado por {a.por || 'professor'} em {dataCurta(a.em)})</p>
-            ))}
-          </div>
-        )}
-
         </div>
       </div>
 
@@ -765,24 +665,18 @@ export default function ConselhoClasseClient({
             </div>
           ))}
 
-          {rascunhoSalvo && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-slate-300 border-l-4 border-l-pink-500">
-              <div className="flex items-center gap-3 text-slate-800">
-                <RotateCcw size={18} className="text-pink-600 shrink-0" />
-                <span>Há <b>{rascunhoSalvo.total}</b> alteração(ões) não gravada(s) feitas {rascunhoSalvo.origem} {rascunhoSalvo.quando && `às ${rascunhoSalvo.quando}`}.</span>
-              </div>
-              <div className="flex gap-2">
-                <button type="button" onClick={descartarRascunho} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-100">Descartar</button>
-                <button type="button" onClick={restaurarRascunho} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">Restaurar</button>
-              </div>
-            </div>
+          {ultimaGravacao && (
+            <p className="flex items-center gap-2 text-sm text-slate-600">
+              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+              <span>Última atualização salva em <b className="text-slate-900">{ultimaGravacao.em}</b>{ultimaGravacao.por && <> por {ultimaGravacao.por}</>}</span>
+            </p>
           )}
 
           {mostrarGuia && (
             <div className="p-5 rounded-xl bg-white border border-slate-200 grid md:grid-cols-3 gap-5 text-sm text-slate-600">
               <div><p className="font-semibold text-slate-900 mb-1">1. Notas completas</p>O Conselho só decide uma disciplina quando todas as unidades estão lançadas. As que faltam aparecem como <b>Aguardando nota</b>, com o professor responsável.</div>
               <div><p className="font-semibold text-slate-900 mb-1">2. Recuperação</p>Recuperação a partir de {NOTA_MINIMA.toFixed(1)} aprova automaticamente (<b>Aprovado na Recuperação</b>). Digite <b>NR</b> se o aluno não realizou.</div>
-              <div><p className="font-semibold text-slate-900 mb-1">3. Decisão</p>Para quem não passou, escolha <b>Aprovado pelo Conselho</b>, <b>Dependência</b> ou <b>Conservado</b>. <b>Conservado vale para o aluno inteiro</b> (todas as disciplinas dele, sem Dependência). Use <b>Alterar</b> para corrigir. O rascunho fica guardado no servidor (dá para continuar em outro computador) até gravar.</div>
+              <div><p className="font-semibold text-slate-900 mb-1">3. Decisão</p>Para quem não passou, escolha <b>Aprovado pelo Conselho</b>, <b>Dependência</b> ou <b>Conservado</b>. <b>Conservado vale para o aluno inteiro</b> (todas as disciplinas dele, sem Dependência). Use <b>Alterar</b> para corrigir. Cada decisão é gravada na hora; no topo aparece quando foi a última atualização salva.</div>
             </div>
           )}
 
@@ -819,31 +713,6 @@ export default function ConselhoClasseClient({
               ))}
             </div>
           </section>
-
-          {/* Notas alteradas no SIGEduc */}
-          {alertasAbertos.length > 0 && (
-            <section className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-rose-500 p-5">
-              <div className="flex items-center gap-2 text-slate-900 mb-2">
-                <AlertTriangle size={18} className="text-rose-600" />
-                <h2 className="font-semibold">Notas alteradas no SIGEduc <span className="font-normal text-slate-500">— {alertasAbertos.length} informada(s) por professores</span></h2>
-              </div>
-              <p className="text-sm text-slate-600 mb-3">O professor informou que a nota no SIGEduc ficou diferente da que ele lançou e que não foi ele quem mudou. Confira antes de decidir.</p>
-              <ul className="divide-y divide-slate-100 text-sm">
-                {alertasAbertos.map(a => (
-                  <li key={a.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-800">{a.item.estudanteNome} · {a.item.disciplinaNome} · {a.unidade}ª unid.: <b>Áxis {fmt(a.notaAxis)}</b> × <b className="text-rose-700">SIGEduc {fmt(a.notaSigeduc)}</b>
-                      <span className="text-slate-500"> — informado por {a.por || 'professor'} em {dataCurta(a.em)}</span></span>
-                    {ehDirecao && !encerrada && (
-                      <button type="button" onClick={() => resolverAlerta(a.id)} disabled={resolvendo === a.id}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs hover:bg-slate-100 disabled:opacity-50">
-                        {resolvendo === a.id ? 'Salvando…' : 'Conferido / resolvido'}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
 
           {/* Notas não lançadas */}
           {pendenciasPorDisciplina.length > 0 && (
@@ -915,7 +784,7 @@ export default function ConselhoClasseClient({
                       {nAguardando > 0 && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />{nAguardando} aguardando nota</span>}
                       {tudoResolvido && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Resolvido</span>}
                       {estadoAluno[a.id]?.fase === 'salvando' && <span className="flex items-center gap-1.5 text-slate-300"><Loader2 size={12} className="animate-spin" />Salvando…</span>}
-                      {estadoAluno[a.id]?.fase === 'gravado' && !alteracoes.some(x => x.item.estudanteId === a.id) && <span className="flex items-center gap-1.5 text-emerald-300"><CheckCircle2 size={13} />Gravado às {estadoAluno[a.id].quando}</span>}
+                      {gravadoPorAluno[a.id] && !alteracoes.some(x => x.item.estudanteId === a.id) && <span className="flex items-center gap-1.5 text-emerald-300" title={gravadoPorAluno[a.id].por ? `por ${gravadoPorAluno[a.id].por}` : undefined}><CheckCircle2 size={13} />Salvo em {gravadoPorAluno[a.id].em}</span>}
                       {estadoAluno[a.id]?.fase === 'erro' && (
                         <span className="flex items-center gap-1.5 text-rose-300" title={estadoAluno[a.id].erro}>
                           <AlertTriangle size={13} />Não gravado
@@ -957,12 +826,6 @@ export default function ConselhoClasseClient({
                                 <AlertTriangle size={11} /> Não realizou a recuperação — vai para deliberação do Conselho
                               </p>
                             )}
-                            {(i.alertasSigeduc ?? []).map(al => (
-                              <p key={al.id} className="mt-1 inline-flex items-center gap-1 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-full px-2 py-0.5 mr-1"
-                                title={`Informado por ${al.por || 'professor'} em ${dataCurta(al.em)}`}>
-                                <AlertTriangle size={11} /> {al.unidade}ª unid. alterada no SIGEduc: Áxis {fmt(al.notaAxis)} × SIGEduc {fmt(al.notaSigeduc)}
-                              </p>
-                            ))}
                           </div>
                           {/* unidades */}
                           <div className="flex gap-1.5" title="Notas por unidade">
@@ -1060,7 +923,7 @@ export default function ConselhoClasseClient({
                   ? <span className="flex items-center gap-2 text-rose-700"><WifiOff size={16} /> Sem internet — suas alterações estão guardadas neste computador.</span>
                   : alteracoes.length === 0
                     ? <span className="text-slate-500">Tudo gravado · cada decisão é gravada automaticamente</span>
-                    : <span><b className="text-slate-900">{alteracoes.length}</b> alteração(ões) aguardando gravação <span className="text-slate-400">· grava sozinho a cada decisão · rascunho {servidorEm ? `salvo no servidor às ${servidorEm}` : `neste computador${ultimoRascunho ? ` às ${ultimoRascunho}` : ''}`}</span></span>}
+                    : <span><b className="text-slate-900">{alteracoes.length}</b> alteração(ões) aguardando gravação <span className="text-slate-400">· grava sozinho a cada decisão</span></span>}
               </div>
               <div className="flex gap-2 w-full sm:w-auto">
                 <button type="button" onClick={descartar} disabled={!alteracoes.length || salvando}

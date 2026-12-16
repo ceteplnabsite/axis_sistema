@@ -24,19 +24,21 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
-## 2026-12-16 · Conselho grava cada decisão na hora (rascunho não "sobra" mais)
+## 2026-12-16 · Conselho grava cada decisão na hora, sem rascunho, com data/hora do que foi salvo
 
 Situação: em teste (só dev).
 
-Regra da escola: nenhuma decisão do Conselho pode ficar só no rascunho.
+Regra da escola: nenhuma decisão do Conselho pode ficar só em rascunho; o aviso de "restaurar rascunho" confundia quem conduzia.
 
-O que faz: cada decisão é gravada sozinha, mesmo que o aluno ainda tenha outras disciplinas em aberto (antes só gravava com o aluno concluído). O aviso "restaurar rascunho" só aparece se houver algo que ainda mudaria o que está gravado, e restaurar não apaga mais recuperação já lançada. Passar pelo campo de recuperação sem alterar não cria rascunho.
+O que faz: cada decisão é gravada sozinha, mesmo que o aluno ainda tenha disciplinas em aberto. O rascunho e o aviso "restaurar/descartar" foram retirados. A tela mostra "Última atualização salva em dd/mm hh:mm por Fulano" no topo e "Salvo em dd/mm hh:mm" no cabeçalho de cada aluno. Passar pelo campo de recuperação sem alterar não marca nada.
 
-Código: `conselho-classe/[turmaId]/ConselhoClasseClient.tsx` (`soPendentes`, gravação automática, `mudarRec`).
+Código: `conselho-classe/[turmaId]/ConselhoClasseClient.tsx` e `page.tsx` (`ultimasGravacoes`); removido `rascunho-actions.ts`.
 
-Banco: nada novo.
+Também saiu do Conselho o indicador de "nota alterada no SIGEduc" (painel, etiquetas e aviso na lista), que não estava sendo usado.
 
-Para o Áxis geral: adotar o mesmo comportamento (gravar por decisão).
+Banco: nada novo (a tabela `conselho_rascunhos` deixa de ser usada; lê o `audit_logs`).
+
+Para o Áxis geral: adotar o mesmo (gravar por decisão, sem rascunho).
 
 ---
 
