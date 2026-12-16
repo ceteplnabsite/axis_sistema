@@ -106,13 +106,22 @@ async function ultimasGravacoes(turmaId: string) {
     LEFT JOIN users u ON u.id = a.user_id
     WHERE a.entity_type = 'NOTA' AND a.details LIKE '%"context":"CONSELHO"%' AND d.turma_id = ${turmaId}
     ORDER BY n.estudante_id, a.created_at DESC`
+  // todos que registraram decisão nesta turma, na ordem em que começaram
+  const quem = await prisma.$queryRaw<{ nome: string | null }[]>`
+    SELECT u.name AS nome
+    FROM audit_logs a
+    JOIN notas_finais n ON n.id = a.entity_id
+    JOIN disciplinas d ON d.id = n.disciplina_id
+    JOIN users u ON u.id = a.user_id
+    WHERE a.entity_type = 'NOTA' AND a.details LIKE '%"context":"CONSELHO"%' AND d.turma_id = ${turmaId}
+    GROUP BY u.name ORDER BY MIN(a.created_at)`
   const dois = (v: number) => String(v).padStart(2, '0')
   const marca = (r: { em: Date; nome: string | null }) => ({
     em: `${dois(r.em.getUTCDate())}/${dois(r.em.getUTCMonth() + 1)} ${dois(r.em.getUTCHours())}:${dois(r.em.getUTCMinutes())}`,
     por: r.nome?.trim() || null
   })
   const recente = linhas.reduce<(typeof linhas)[number] | null>((m, r) => (!m || r.em > m.em ? r : m), null)
-  return { ultima: recente ? marca(recente) : null, porAluno: Object.fromEntries(linhas.map(r => [r.matricula, marca(r)])) }
+  return { quem: quem.map(q => q.nome?.trim()).filter((n): n is string => !!n), ultima: recente ? marca(recente) : null, porAluno: Object.fromEntries(linhas.map(r => [r.matricula, marca(r)])) }
 }
 
 export default async function ConselhoClasseTurmaPage({
@@ -161,6 +170,7 @@ export default async function ConselhoClasseTurmaPage({
       professoresTurma={data.professoresTurma}
       disciplinasTurma={data.disciplinasTurma}
       ultimaGravacao={gravacoes.ultima}
+      realizadoPor={gravacoes.quem}
       gravadoPorAluno={gravacoes.porAluno}
     />
   )

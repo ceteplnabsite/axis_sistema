@@ -85,7 +85,7 @@ const unidadesTexto = (us: number[]) => us.map(u => `${u}ª`).join(', ').replace
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n === -1 ? 'NR' : n.toFixed(1))
 
 export default function ConselhoClasseClient({
-  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, estadoAta, itens, ultimaGravacao, gravadoPorAluno = {}, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
+  turmaId, turmaNome, turmaCurso, turmaTurno, semestral, encerrada, ehDirecao, usuarioNome, estadoAta, realizadoPor = [], itens: itensServidor, ultimaGravacao: ultimaServidor, gravadoPorAluno: porAlunoServidor = {}, estudantesTurma = [], professoresTurma = [], disciplinasTurma = []
 }: {
   turmaId: string
   turmaNome: string
@@ -101,6 +101,8 @@ export default function ConselhoClasseClient({
   itens: ItemConselho[]
   /** Última alteração salva na turma e por aluno (matrícula): data/hora e quem */
   ultimaGravacao?: Marca | null
+  /** Quem registrou decisões no Conselho desta turma */
+  realizadoPor?: string[]
   gravadoPorAluno?: Record<string, Marca>
   /** Todos os estudantes ativos da turma (a ata lista também quem já está aprovado em tudo) */
   estudantesTurma?: { matricula: string; nome: string }[]
@@ -129,6 +131,22 @@ export default function ConselhoClasseClient({
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const enviados = useRef<Record<string, string>>({}) // aluno → assinatura do que já foi enviado
   const unidades = unidadesDaTurma(semestral)
+
+  // O que acabou de ser gravado entra na tela pela resposta do servidor. Antes a tela dependia de recarregar a
+  // turma inteira: em internet lenta a decisão ficava gravada mas continuava aparecendo como "não gravado".
+  const [salvas, setSalvas] = useState<Record<string, { status: string; rec: number | null }>>({})
+  const [marcas, setMarcas] = useState<{ ultima: Marca | null; porAluno: Record<string, Marca> }>({ ultima: null, porAluno: {} })
+  useEffect(() => { setSalvas({}); setMarcas({ ultima: null, porAluno: {} }) }, [itensServidor])
+  const itens = useMemo(() => itensServidor.map(i => (salvas[i.key] ? { ...i, status: salvas[i.key].status, notaRecuperacao: salvas[i.key].rec } : i)), [itensServidor, salvas])
+  const ultimaGravacao = marcas.ultima ?? ultimaServidor
+  const quemRealizou = marcas.ultima?.por && !realizadoPor.includes(marcas.ultima.por) ? [...realizadoPor, marcas.ultima.por] : realizadoPor
+  const gravadoPorAluno = { ...porAlunoServidor, ...marcas.porAluno }
+  const aplicarGravadas = (corpo: { gravadas?: { notaId: string; estudanteId: string; status: string; rec: number | null }[]; marca?: Marca }) => {
+    const lista = corpo.gravadas ?? []
+    setSalvas(p => ({ ...p, ...Object.fromEntries(lista.map(g => [g.notaId, { status: g.status, rec: g.rec }])) }))
+    const marca = corpo.marca
+    if (marca) setMarcas(p => ({ ultima: marca, porAluno: { ...p.porAluno, ...Object.fromEntries(lista.map(g => [g.estudanteId, marca])) } }))
+  }
   const horaCurta = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
   useEffect(() => {
@@ -223,11 +241,12 @@ export default function ConselhoClasseClient({
       const body = await r.json().catch(() => ({}))
       if (r.ok) {
         setEstadoAluno(e => ({ ...e, [alunoId]: { fase: 'gravado', quando: horaCurta(new Date().toISOString()) } }))
-        router.refresh()
+        delete enviados.current[alunoId] // a mesma decisão pode ser marcada de novo depois
+        aplicarGravadas(body)
         return
       }
       delete enviados.current[alunoId]
-      const erro = r.status === 401 ? 'Sessão expirada — entre novamente; as alterações estão guardadas neste computador.' : (body.message || 'Erro ao gravar')
+      const erro = r.status === 401 ? 'Sessão expirada — entre novamente e marque de novo o que não foi gravado.' : (body.message || 'Erro ao gravar')
       setEstadoAluno(e => ({ ...e, [alunoId]: { fase: 'erro', erro } }))
     } catch {
       delete enviados.current[alunoId]
@@ -355,9 +374,9 @@ export default function ConselhoClasseClient({
       if (r.ok) {
         setMensagem({ tipo: 'ok', texto: `${body.count} decisão(ões) gravada(s) com sucesso.` })
         setEditando(new Set())
-        router.refresh() // as marcações se limpam quando a tela recarrega
+        aplicarGravadas(body)
       } else if (r.status === 401) {
-        setMensagem({ tipo: 'erro', texto: 'Sua sessão expirou. Entre novamente no sistema — as alterações ficaram guardadas neste computador e poderão ser restauradas.' })
+        setMensagem({ tipo: 'erro', texto: 'Sua sessão expirou. Entre novamente no sistema e marque de novo o que aparece como não gravado.' })
       } else {
         setMensagem({ tipo: 'erro', texto: `${body.message || 'Erro ao gravar as decisões.'} Nada foi gravado — suas alterações continuam na tela.` })
       }
@@ -680,10 +699,13 @@ export default function ConselhoClasseClient({
           ))}
 
           {ultimaGravacao && (
-            <p className="flex items-center gap-2 text-sm text-slate-600">
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-              <span>Última atualização salva em <b className="text-slate-900">{ultimaGravacao.em}</b>{ultimaGravacao.por && <> por {ultimaGravacao.por}</>}</span>
-            </p>
+            <div className="flex items-start gap-2 text-sm text-slate-600">
+              <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                {quemRealizou.length > 0 && <p>Conselho realizado por <b className="text-slate-900">{quemRealizou.join(', ')}</b></p>}
+                <p>Última atualização salva em <b className="text-slate-900">{ultimaGravacao.em}</b>{ultimaGravacao.por && <> por {ultimaGravacao.por}</>}</p>
+              </div>
+            </div>
           )}
 
           {mostrarGuia && (
@@ -798,7 +820,7 @@ export default function ConselhoClasseClient({
                       {nAguardando > 0 && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />{nAguardando} aguardando nota</span>}
                       {tudoResolvido && <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Resolvido</span>}
                       {estadoAluno[a.id]?.fase === 'salvando' && <span className="flex items-center gap-1.5 text-slate-300"><Loader2 size={12} className="animate-spin" />Salvando…</span>}
-                      {gravadoPorAluno[a.id] && !alteracoes.some(x => x.item.estudanteId === a.id) && <span className="flex items-center gap-1.5 text-emerald-300" title={gravadoPorAluno[a.id].por ? `por ${gravadoPorAluno[a.id].por}` : undefined}><CheckCircle2 size={13} />Salvo em {gravadoPorAluno[a.id].em}</span>}
+                      {gravadoPorAluno[a.id] && !alteracoes.some(x => x.item.estudanteId === a.id) && <span className="flex items-center gap-1.5 text-emerald-300" title={gravadoPorAluno[a.id].por ? `por ${gravadoPorAluno[a.id].por}` : undefined}><CheckCircle2 size={13} />Salvo em {gravadoPorAluno[a.id].em}{gravadoPorAluno[a.id].por && ` por ${gravadoPorAluno[a.id].por!.split(' ')[0]}`}</span>}
                       {estadoAluno[a.id]?.fase === 'erro' && (
                         <span className="flex items-center gap-1.5 text-rose-300" title={estadoAluno[a.id].erro}>
                           <AlertTriangle size={13} />Não gravado
