@@ -26,13 +26,15 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-16 · Conselho grava cada decisão na hora, sem rascunho, com data/hora do que foi salvo
 
-Situação: em teste (só dev).
+Situação: publicado em 16/12.
 
 Regra da escola: nenhuma decisão do Conselho pode ficar só em rascunho; o aviso de "restaurar rascunho" confundia quem conduzia.
 
 O que faz: cada decisão é gravada sozinha, mesmo que o aluno ainda tenha disciplinas em aberto. O rascunho e o aviso "restaurar/descartar" foram retirados. A tela mostra "Última atualização salva em dd/mm hh:mm por Fulano" no topo e "Salvo em dd/mm hh:mm" no cabeçalho de cada aluno. Passar pelo campo de recuperação sem alterar não marca nada.
 
 Código: `conselho-classe/[turmaId]/ConselhoClasseClient.tsx` e `page.tsx` (`ultimasGravacoes`); removido `rascunho-actions.ts`.
+
+Ao concluir um aluno, a ficha mostra "Aluno concluído — aperte Gravar" com o botão Gravar (a gravação automática continua por trás; o botão confirma).
 
 Também saiu do Conselho o indicador de "nota alterada no SIGEduc" (painel, etiquetas e aviso na lista), que não estava sendo usado.
 
