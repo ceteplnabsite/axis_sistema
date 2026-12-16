@@ -26,7 +26,7 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ## 2026-12-16 · Conselho: tela atualiza pela resposta da gravação e mostra quem realizou
 
-Situação: em teste (só dev).
+Situação: publicado em 16/12.
 
 Regra da escola: quem conduz precisa ver na hora que gravou, e a turma deve registrar quem realizou o Conselho.
 
@@ -86,7 +86,7 @@ Situação: publicado (main 08b2fb9).
 
 Regra da escola: o Conselho pode decidir Conservado (aluno inteiro) mesmo que falte nota de unidade em alguma disciplina; a nota em branco continua em branco (não vira 0). Aluno com mais de 5 disciplinas no Conselho precisa de atenção redobrada.
 
-O que faz: Conservado agora é gravado também nas disciplinas "aguardando nota" (ficam resolvidas para a ata e para a lista de turmas). Nas linhas aguardando há o link "Conservar o aluno". Qualquer outra decisão continua exigindo todas as notas. Desfazer o Conservado volta a disciplina sem nota para Recuperação. No cabeçalho do aluno aparece a faixa amarela "ATENÇÃO: N disciplinas no Conselho" quando N > 5 (conta as que não estão aprovadas pelas unidades nem infrequentes).
+O que faz: Conservado agora é gravado também nas disciplinas "aguardando nota" (ficam resolvidas para a ata e para a lista de turmas). (O link "Conservar o aluno" nas linhas aguardando foi retirado em 16/12: confundia; conserva-se pelo botão Conservado de qualquer disciplina do aluno que esteja para decidir.) Qualquer outra decisão continua exigindo todas as notas. Desfazer o Conservado volta a disciplina sem nota para Recuperação. No cabeçalho do aluno aparece a faixa amarela "ATENÇÃO: N disciplinas no Conselho" quando N > 5 (conta as que não estão aprovadas pelas unidades nem infrequentes).
 
 Código: `conselho-classe/[turmaId]/ConselhoClasseClient.tsx` (statusFinal, categoria, aplicarConservado, `LIMITE_ATENCAO`), `api/conselho-classe/route.ts` (exceção para CONSERVADO), `conselho-classe/page.tsx` (lista).
 
