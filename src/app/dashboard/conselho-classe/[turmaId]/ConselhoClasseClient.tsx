@@ -903,13 +903,8 @@ export default function ConselhoClasseClient({
                           {/* decisão */}
                           <div className="col-span-full xl:col-span-1 flex items-center">
                             {cat === 'aguardando' ? (
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                                <SeloStatus tom="amber" texto={`Falta nota: ${unidadesTexto(i.unidadesFaltando)} unid.`}
-                                  acao={ehDirecao && !encerrada ? { texto: 'Lançar nota', onClick: () => setEditarNotas(i) } : undefined} />
-                                {!bloqueado && i.status !== 'DESISTENTE' && (
-                                  <button type="button" onClick={() => setConservar(i)} className="text-xs font-medium text-rose-700 underline underline-offset-2 hover:text-rose-900">Conservar o aluno</button>
-                                )}
-                              </div>
+                              <SeloStatus tom="amber" texto={`Falta nota: ${unidadesTexto(i.unidadesFaltando)} unid.`}
+                                acao={ehDirecao && !encerrada ? { texto: 'Lançar nota', onClick: () => setEditarNotas(i) } : undefined} />
                             ) : final === 'APROVADO' ? (
                               <SeloStatus tom="emerald" texto="Aprovado" detalhe="média ≥ 5" />
                             ) : final === 'APROVADO_RECUPERACAO' ? (
