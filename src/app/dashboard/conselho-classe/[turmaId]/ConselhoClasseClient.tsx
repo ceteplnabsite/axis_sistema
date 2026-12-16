@@ -549,7 +549,8 @@ export default function ConselhoClasseClient({
         }
         .print-only { display: none; }
         /* o painel corta o excesso na horizontal com overflow-x-hidden, o que desliga o cabeçalho fixo do aluno; só nesta tela troca por clip */
-        main { overflow-x: clip !important; overflow-y: visible !important; }
+        /* só na tela: na impressão o clip cortava o quadro (página deitada) na largura da folha em pé */
+        @media screen { main { overflow-x: clip !important; overflow-y: visible !important; } }
         @media print { .ata-bloqueada { display: none !important; } }
       `}</style>
 
