@@ -267,8 +267,19 @@ export default function ConselhoClasseClient({
   }
 
   // ── ações ──
+  // alunos mexidos nesta sessão: ao concluir um deles, a ficha pede para apertar Gravar
+  const [aConfirmar, setAConfirmar] = useState<Set<string>>(new Set())
+  const mexeu = (id: string) => setAConfirmar(p => (p.has(id) ? p : new Set(p).add(id)))
+  const gravarAluno = (id: string) => {
+    if (timers.current[id]) { clearTimeout(timers.current[id]); delete timers.current[id] }
+    const payload = alteracoes.filter(a => a.item.estudanteId === id).map(a => ({ notaId: a.item.notaId, novoStatus: a.novoStatus, novaNotaRec: a.novaNotaRec }))
+    const assinatura = JSON.stringify(payload)
+    if (payload.length && enviados.current[id] !== assinatura) salvarAluno(id, payload, assinatura)
+    setAConfirmar(p => { const n = new Set(p); n.delete(id); return n })
+  }
   const escolher = (i: ItemConselho, valor: string) => {
     if (alunosConservados.has(i.estudanteId) && valor !== 'CONSERVADO') return // aluno conservado não tem outra decisão
+    mexeu(i.estudanteId)
     if (valor === 'CONSERVADO' && decisoes[i.key] !== 'CONSERVADO') { setConservar(i); return }
     setDecisoes(prev => {
       const next = { ...prev }
@@ -289,6 +300,7 @@ export default function ConselhoClasseClient({
    *  dependência, aprovadas pelo Conselho, em recuperação). As aprovadas direto pelas unidades, as infrequentes e as
    *  que aguardam nota não mudam agora — a nota em branco continua em branco (nunca vira 0). */
   const aplicarConservado = (i: ItemConselho) => {
+    mexeu(i.estudanteId)
     const alvo = itens.filter(x => x.estudanteId === i.estudanteId && x.notaId && x.status !== 'APROVADO' && x.status !== 'DESISTENTE')
     setDecisoes(prev => ({ ...prev, ...Object.fromEntries(alvo.map(x => [x.key, 'CONSERVADO'])) }))
     setEditando(s => { const n = new Set(s); alvo.forEach(x => n.delete(x.key)); return n })
@@ -297,6 +309,7 @@ export default function ConselhoClasseClient({
 
   /** Tira o Conservado do aluno inteiro: as disciplinas voltam a ficar em aberto (as que têm recuperação ≥ 5 voltam a Aprovado na Recuperação, o TCC volta a Dependência) */
   const desfazerConservado = (i: ItemConselho) => {
+    mexeu(i.estudanteId)
     const alvo = itens.filter(x => x.estudanteId === i.estudanteId && x.notaId)
     setDecisoes(prev => {
       const n = { ...prev }
@@ -317,6 +330,7 @@ export default function ConselhoClasseClient({
       setMensagem({ tipo: 'erro', texto: `Nota de recuperação inválida para ${i.estudanteNome} — use 0 a 10 (ou NR para "não realizou").` })
       return
     }
+    if (valor !== i.notaRecuperacao) mexeu(i.estudanteId)
     setRecs(prev => {
       if (valor !== i.notaRecuperacao) return { ...prev, [i.key]: valor }
       if (!(i.key in prev)) return prev
@@ -908,6 +922,15 @@ export default function ConselhoClasseClient({
                       )
                     })}
                   </div>
+
+                  {aConfirmar.has(a.id) && nDecidir === 0 && !encerrada && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-pink-50 border-t-2 border-pink-500" role="status">
+                      <span className="flex items-center gap-2 font-semibold text-slate-900"><CheckCircle2 size={18} className="text-pink-600" />Aluno concluído — aperte Gravar</span>
+                      <button type="button" onClick={() => gravarAluno(a.id)} className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-pink-600 text-white font-bold hover:bg-pink-700">
+                        <Save size={18} /> Gravar {a.nome.split(' ')[0]}
+                      </button>
+                    </div>
+                  )}
                 </article>
               )
             })}
