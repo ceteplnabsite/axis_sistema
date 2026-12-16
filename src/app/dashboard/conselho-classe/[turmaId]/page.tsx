@@ -3,7 +3,6 @@ import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import ConselhoClasseClient, { type ItemConselho } from "./ConselhoClasseClient"
 import { eventoAta } from "@/lib/permissions"
-import { lerRascunho } from "./rascunho-actions"
 import { ESTUDANTE_ATIVO } from "@/lib/notas-pendentes"
 import { isTurmaSemestral, unidadesFaltando, mediaDasUnidades, infrequenteNaUnidade, unidadesDaTurma } from "@/lib/conselho"
 
@@ -37,16 +36,6 @@ async function getDadosConselho(turmaId: string) {
 
   const semestral = isTurmaSemestral(turma.modalidade)
 
-  // notas que professores informaram ter sido alteradas no SIGEduc por outra pessoa (ainda não resolvidas)
-  const alertas = await prisma.alertaNotaSigeduc.findMany({
-    where: { disciplinaId: { in: turma.disciplinas.map(d => d.id) }, resolvidoEm: null },
-    select: { id: true, estudanteId: true, disciplinaId: true, unidade: true, notaAxis: true, notaSigeduc: true, informadoPorNome: true, criadoEm: true },
-    orderBy: { criadoEm: 'asc' }
-  })
-  const alertasDe = (mat: string, disc: string) => alertas
-    .filter(a => a.estudanteId === mat && a.disciplinaId === disc)
-    .map(a => ({ id: a.id, unidade: a.unidade, notaAxis: a.notaAxis, notaSigeduc: a.notaSigeduc, por: a.informadoPorNome, em: a.criadoEm.toISOString() }))
-
   // Uma linha por aluno × disciplina da turma. Fica de fora só o que já está APROVADO
   // direto; o resto vai para o Conselho — inclusive disciplina sem nenhuma nota lançada
   // (professor esqueceu de lançar), que aparece como "aguardando nota".
@@ -54,8 +43,7 @@ async function getDadosConselho(turmaId: string) {
   for (const est of turma.estudantes) {
     for (const disc of turma.disciplinas) {
       const nota = est.notas.find(n => n.disciplinaId === disc.id)
-      const alertasSigeduc = alertasDe(est.matricula, disc.id)
-      if (nota?.status === 'APROVADO' && !alertasSigeduc.length) continue // aprovada com alerta continua aparecendo
+      if (nota?.status === 'APROVADO') continue
 
       const base = {
         estudanteId: est.matricula,
@@ -63,7 +51,6 @@ async function getDadosConselho(turmaId: string) {
         disciplinaId: disc.id,
         disciplinaNome: disc.nome,
         professores: disc.usuariosPermitidos.map(u => u.name?.trim() || 'Sem nome'),
-        alertasSigeduc,
       }
 
       if (!nota) {
@@ -109,6 +96,25 @@ async function getDadosConselho(turmaId: string) {
   return { turma, semestral, itens, estudantesTurma, professoresTurma, disciplinasTurma }
 }
 
+/** Última alteração do Conselho salva por aluno e na turma (o AuditLog guarda o horário de Brasília) */
+async function ultimasGravacoes(turmaId: string) {
+  const linhas = await prisma.$queryRaw<{ matricula: string; em: Date; nome: string | null }[]>`
+    SELECT DISTINCT ON (n.estudante_id) n.estudante_id AS matricula, a.created_at AS em, u.name AS nome
+    FROM audit_logs a
+    JOIN notas_finais n ON n.id = a.entity_id
+    JOIN disciplinas d ON d.id = n.disciplina_id
+    LEFT JOIN users u ON u.id = a.user_id
+    WHERE a.entity_type = 'NOTA' AND a.details LIKE '%"context":"CONSELHO"%' AND d.turma_id = ${turmaId}
+    ORDER BY n.estudante_id, a.created_at DESC`
+  const dois = (v: number) => String(v).padStart(2, '0')
+  const marca = (r: { em: Date; nome: string | null }) => ({
+    em: `${dois(r.em.getUTCDate())}/${dois(r.em.getUTCMonth() + 1)} ${dois(r.em.getUTCHours())}:${dois(r.em.getUTCMinutes())}`,
+    por: r.nome?.trim() || null
+  })
+  const recente = linhas.reduce<(typeof linhas)[number] | null>((m, r) => (!m || r.em > m.em ? r : m), null)
+  return { ultima: recente ? marca(recente) : null, porAluno: Object.fromEntries(linhas.map(r => [r.matricula, marca(r)])) }
+}
+
 export default async function ConselhoClasseTurmaPage({
   params
 }: {
@@ -137,6 +143,7 @@ export default async function ConselhoClasseTurmaPage({
   }
 
   const ata = await eventoAta(turmaId)
+  const gravacoes = await ultimasGravacoes(turmaId)
 
   return (
     <ConselhoClasseClient
@@ -153,7 +160,8 @@ export default async function ConselhoClasseTurmaPage({
       estudantesTurma={data.estudantesTurma}
       professoresTurma={data.professoresTurma}
       disciplinasTurma={data.disciplinasTurma}
-      rascunhoServidor={data.turma.status === 'ENCERRADA' ? null : await lerRascunho(data.turma.id)}
+      ultimaGravacao={gravacoes.ultima}
+      gravadoPorAluno={gravacoes.porAluno}
     />
   )
 }
