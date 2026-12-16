@@ -24,6 +24,22 @@ Para o Áxis geral: o que deveria virar configuração por escola
 
 ---
 
+## 2026-12-16 · Conselho grava cada decisão na hora (rascunho não "sobra" mais)
+
+Situação: em teste (só dev).
+
+Regra da escola: nenhuma decisão do Conselho pode ficar só no rascunho.
+
+O que faz: cada decisão é gravada sozinha, mesmo que o aluno ainda tenha outras disciplinas em aberto (antes só gravava com o aluno concluído). O aviso "restaurar rascunho" só aparece se houver algo que ainda mudaria o que está gravado, e restaurar não apaga mais recuperação já lançada. Passar pelo campo de recuperação sem alterar não cria rascunho.
+
+Código: `conselho-classe/[turmaId]/ConselhoClasseClient.tsx` (`soPendentes`, gravação automática, `mudarRec`).
+
+Banco: nada novo.
+
+Para o Áxis geral: adotar o mesmo comportamento (gravar por decisão).
+
+---
+
 ## 2026-12-15 · Ata impressa trava notas e decisões para professores
 
 Situação: publicado (main 08b2fb9).

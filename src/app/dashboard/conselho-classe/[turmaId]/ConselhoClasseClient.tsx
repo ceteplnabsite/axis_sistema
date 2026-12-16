@@ -35,6 +35,28 @@ type Destinatario = { nome: string; email: string; ativo: boolean; disciplinas: 
 type ResultadoAviso = { nome: string; email: string; resultado: 'smtp' | 'resend' | 'simulado' | 'erro' | 'inativo' }
 type DadosAviso = { turma: string; destinatarios?: Destinatario[]; resultados?: ResultadoAviso[]; semProfessor: string[] }
 
+/**
+ * O que no rascunho ainda mudaria algo. Sai o que já está gravado e o que o servidor transforma ao gravar
+ * (recuperação ≥ 5 vira "Aprovado na Recuperação"; TCC abaixo de 5 fica em Dependência).
+ * Ao reabrir a tela, recuperação "em branco" por cima de nota gravada também sai, para não apagá-la sem querer.
+ */
+function soPendentes(decisoes: Record<string, string>, recs: Record<string, number | null>, itens: ItemConselho[], aoReabrir = false) {
+  const porKey = new Map(itens.map(i => [i.key, i]))
+  const r = Object.fromEntries(Object.entries(recs).filter(([k, v]) => {
+    const i = porKey.get(k)
+    return !!i && i.notaRecuperacao !== v && !(aoReabrir && v === null)
+  }))
+  const d = Object.fromEntries(Object.entries(decisoes).filter(([k, v]) => {
+    const i = porKey.get(k)
+    if (!i || i.status === v) return false
+    if (v === 'CONSERVADO' || i.status === 'CONSERVADO') return true
+    const rec = k in r ? r[k] : i.notaRecuperacao
+    if (i.status === 'APROVADO_RECUPERACAO' && aprovadoNaRecuperacao(rec)) return false
+    return !(semRecuperacao(i.disciplinaNome) && i.status === 'DEPENDENCIA')
+  }))
+  return { decisoes: d, recs: r }
+}
+
 /** Acima disso, o aluno ganha um aviso de atenção no Conselho */
 const LIMITE_ATENCAO = 5
 type Categoria = 'decidir' | 'aguardando' | 'resolvido'
@@ -55,7 +77,7 @@ const STATUS_TOM: Record<string, Tom> = {
   DEPENDENCIA: 'slate',
   CONSERVADO: 'rose',
 }
-const AUTO_SAVE_MS = 1500 // espera após o último clique antes de gravar o aluno concluído
+const AUTO_SAVE_MS = 1500 // espera após o último clique antes de gravar as decisões do aluno
 
 type Rascunho = { decisoes: Record<string, string>; recs: Record<string, number | null>; salvoEm: string }
 const SALVAR_SERVIDOR_MS = 2000 // espera após a última mudança antes de mandar o rascunho ao servidor
@@ -136,7 +158,9 @@ export default function ConselhoClasseClient({
       ? { decisoes: rascunhoServidor.decisoes, recs: rascunhoServidor.recs, salvoEm: rascunhoServidor.atualizadoEm }
       : null
     const usarServidor = !!doServidor && (!local || new Date(doServidor.salvoEm) >= new Date(local.salvoEm))
-    const dados = usarServidor ? doServidor : local
+    const bruto = usarServidor ? doServidor : local
+    // só oferece restaurar o que ainda mudaria alguma coisa (o resto já está gravado ou não vale mais)
+    const dados = bruto && { ...bruto, ...soPendentes(bruto.decisoes ?? {}, bruto.recs ?? {}, itens, true) }
     if (dados) {
       const total = Object.keys(dados.decisoes ?? {}).length + Object.keys(dados.recs ?? {}).length
       if (total) setRascunhoSalvo({
@@ -270,7 +294,7 @@ export default function ConselhoClasseClient({
     .filter(a => a.nome.toLowerCase().includes(busca.trim().toLowerCase()))
     .filter(a => filtro === 'todos' || a.itens.some(i => categoria(i) === filtro))
 
-  // ── gravação automática: aluno concluído (nada mais "para decidir") é gravado sozinho ──
+  // ── gravação automática: cada decisão é gravada sozinha (antes só com o aluno concluído, e ficava só no rascunho) ──
   const salvarAluno = async (alunoId: string, payload: { notaId: string | null; novoStatus: string; novaNotaRec: number | null }[], assinatura: string) => {
     enviados.current[alunoId] = assinatura
     setEstadoAluno(e => ({ ...e, [alunoId]: { fase: 'salvando' } }))
@@ -295,9 +319,9 @@ export default function ConselhoClasseClient({
     if (encerrada || !rascunhoCarregado || rascunhoSalvo) return
     for (const aluno of alunos) {
       const pend = alteracoes.filter(a => a.item.estudanteId === aluno.id)
-      const concluido = !aluno.itens.some(i => categoria(i) === 'decidir')
       if (timers.current[aluno.id]) { clearTimeout(timers.current[aluno.id]); delete timers.current[aluno.id] }
-      if (!pend.length || !concluido || !online) continue
+      // grava o que já foi decidido, mesmo que o aluno ainda tenha outras disciplinas em aberto
+      if (!pend.length || !online) continue
       const payload = pend.map(a => ({ notaId: a.item.notaId, novoStatus: a.novoStatus, novaNotaRec: a.novaNotaRec }))
       const assinatura = JSON.stringify(payload)
       if (enviados.current[aluno.id] === assinatura) continue // já enviado, aguardando a tela atualizar
@@ -310,15 +334,10 @@ export default function ConselhoClasseClient({
 
   // quando a tela recarrega do servidor, tira do rascunho o que já está gravado
   useEffect(() => {
-    const porKey = new Map(itens.map(i => [i.key, i]))
-    setDecisoes(prev => {
-      const n = Object.fromEntries(Object.entries(prev).filter(([k, v]) => porKey.has(k) && porKey.get(k)!.status !== v))
-      return Object.keys(n).length === Object.keys(prev).length ? prev : n
-    })
-    setRecs(prev => {
-      const n = Object.fromEntries(Object.entries(prev).filter(([k, v]) => porKey.has(k) && porKey.get(k)!.notaRecuperacao !== v))
-      return Object.keys(n).length === Object.keys(prev).length ? prev : n
-    })
+    const limpo = soPendentes(decisoes, recs, itens)
+    if (Object.keys(limpo.decisoes).length !== Object.keys(decisoes).length) setDecisoes(limpo.decisoes)
+    if (Object.keys(limpo.recs).length !== Object.keys(recs).length) setRecs(limpo.recs)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itens])
 
   const tentarDeNovo = (alunoId: string) => {
@@ -389,7 +408,11 @@ export default function ConselhoClasseClient({
       setMensagem({ tipo: 'erro', texto: `Nota de recuperação inválida para ${i.estudanteNome} — use 0 a 10 (ou NR para "não realizou").` })
       return
     }
-    setRecs(prev => ({ ...prev, [i.key]: valor }))
+    setRecs(prev => {
+      if (valor !== i.notaRecuperacao) return { ...prev, [i.key]: valor }
+      if (!(i.key in prev)) return prev
+      const n = { ...prev }; delete n[i.key]; return n
+    })
   }
 
   const descartar = () => {
@@ -1036,8 +1059,8 @@ export default function ConselhoClasseClient({
                 {!online
                   ? <span className="flex items-center gap-2 text-rose-700"><WifiOff size={16} /> Sem internet — suas alterações estão guardadas neste computador.</span>
                   : alteracoes.length === 0
-                    ? <span className="text-slate-500">Tudo gravado · cada aluno é gravado automaticamente ao ser concluído</span>
-                    : <span><b className="text-slate-900">{alteracoes.length}</b> alteração(ões) aguardando gravação <span className="text-slate-400">· grava sozinho ao concluir o aluno · rascunho {servidorEm ? `salvo no servidor às ${servidorEm}` : `neste computador${ultimoRascunho ? ` às ${ultimoRascunho}` : ''}`}</span></span>}
+                    ? <span className="text-slate-500">Tudo gravado · cada decisão é gravada automaticamente</span>
+                    : <span><b className="text-slate-900">{alteracoes.length}</b> alteração(ões) aguardando gravação <span className="text-slate-400">· grava sozinho a cada decisão · rascunho {servidorEm ? `salvo no servidor às ${servidorEm}` : `neste computador${ultimoRascunho ? ` às ${ultimoRascunho}` : ''}`}</span></span>}
               </div>
               <div className="flex gap-2 w-full sm:w-auto">
                 <button type="button" onClick={descartar} disabled={!alteracoes.length || salvando}
